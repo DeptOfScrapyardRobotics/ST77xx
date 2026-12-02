@@ -7,8 +7,8 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\ST7735Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeSPITransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\PixelFormat;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\Contracts\NutsAndBolts\PixelFormat;
 
 /** @return array{0: ST7735, 1: FakeSPITransport} */
 function st7735(?ST7735Configuration $config = null, bool $boot = true): array
@@ -54,7 +54,7 @@ it('boots with the ST7735R init sequence', function (): void {
         ]);
 });
 
-it('boots inverted, with the configured orientation and colour mode', function (): void {
+it('boots inverted, with the configured orientation and color mode', function (): void {
     [, $spi] = st7735(new ST7735Configuration(
         invert_display: true,
         mad_ctrl: new ST7735MADControl(false, false, false, false, false, false),

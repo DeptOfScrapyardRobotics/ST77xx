@@ -61,6 +61,21 @@ class ST77xxException extends CircuitException
         return new static("ST77xx could not get a {$protocol} connection to [{$device}] from the '{$driver}' driver. Check circuits.<chip>.configs and that the adapter package is installed.");
     }
 
+    public static function busCannotSendFromMemory(string $bus, string $contract): static
+    {
+        return new static("ST77xx cannot send pixel bytes from memory: its bus [{$bus}] does not implement {$contract}.");
+    }
+
+    public static function wrongByteCount(int $expected, int $given): static
+    {
+        return new static("ST77xx transmitFrom() needs {$expected} bytes for its window (row bytes × height), and the spans hold {$given}.");
+    }
+
+    public static function windowNotWholePixels(int $width, int $unit, string $format): static
+    {
+        return new static("ST77xx transmitFrom() window width {$width} is not a whole number of {$unit}-pixel column units in {$format}.");
+    }
+
     public static function invalidColorMode(int $bits): static
     {
         return new static("Invalid color mode: {$bits}");

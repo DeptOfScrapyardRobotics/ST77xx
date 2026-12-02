@@ -3,7 +3,7 @@
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\Concerns;
 
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use GeneralPurposeIO\Contracts\SPI\WritesFromMemory;
+use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
 
 /** PipeablePanel for the ST77xx family: RAMWR is 0x2C on the ST7735, ST7789 and ST7796 alike. */
 trait ST77xxPipes

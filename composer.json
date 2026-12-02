@@ -1,8 +1,8 @@
 {
     "name": "dept-of-scrapyard-robotics/st77xx",
-    "description": "Drive ST7735, ST7789 and ST7796 colour TFT displays over SPI with the ScrapyardIO GPIO framework.",
+    "description": "Drive ST7735, ST7789 and ST7796 color TFT displays over SPI with the ScrapyardIO GPIO framework.",
     "type": "library",
-    "version": "0.10.0",
+    "version": "0.11.0",
     "keywords": [
         "st7735",
         "st7789",
@@ -22,24 +22,25 @@
     ],
     "require": {
         "php": "^8.4|^8.5|^8.6",
-        "gpio/contracts": "^0.10.0",
-        "gpio/integrated-circuits": "^0.10.0",
-        "gpio/nuts-and-bolts": "^0.10.0",
-        "venusian-surface/contracts": "^0.10.0",
-        "venusian-voyager/nuts-and-bolts": "^0.10.0",
-        "venusian-voyager/vessel": "^0.10.0"
+        "gpio/contracts": "^0.11.1",
+        "gpio/integrated-circuits": "^0.11.1",
+        "gpio/nuts-and-bolts": "^0.11.1",
+        "venusian-surface/contracts": "^0.11.0",
+        "venusian-surface/nuts-and-bolts": "^0.11.0",
+        "venusian-voyager/nuts-and-bolts": "^0.11.0",
+        "venusian-voyager/vessel": "^0.11.0"
     },
     "require-dev": {
-        "gpio/digital": "^0.10.0",
-        "gpio/spi": "^0.10.0",
+        "gpio/digital": "^0.11.1",
+        "gpio/spi": "^0.11.1",
         "pestphp/pest": "^4",
-        "venusian-voyager/config": "^0.10.0"
+        "venusian-voyager/config": "^0.11.0"
     },
     "suggest": {
-        "gpio/digital": "^0.10.0 - DC and RST pins for ST77xxSPITransport",
-        "gpio/spi": "^0.10.0 - SPI connections for ST77xxSPITransport",
-        "microscrap/scrapyard-linux": "^0.10.0 - native spidev and libgpiod drivers",
-        "microscrap/scrapyard-usb": "^0.10.0 - MPSSE SPI and pins over FTDI"
+        "gpio/digital": "^0.11.1 - DC and RST pins for ST77xxSPITransport",
+        "gpio/spi": "^0.11.1 - SPI connections for ST77xxSPITransport",
+        "microscrap/scrapyard-linux": "^0.11.0 - native spidev and libgpiod drivers",
+        "microscrap/scrapyard-usb": "^0.11.0 - MPSSE SPI and pins over FTDI"
     },
     "autoload": {
         "psr-4": {
@@ -56,7 +57,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "0.10.x-dev"
+            "dev-main": "0.11.x-dev"
         },
         "venusian": {
             "providers": [

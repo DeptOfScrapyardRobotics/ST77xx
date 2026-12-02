@@ -11,22 +11,27 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796MADControl;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxFills;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
 use GeneralPurposeIO\IntegratedCircuits\Bootable;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\Endianness;
-use Surface\Contracts\Framebuffers\FormatSpec;
-use Surface\Contracts\Framebuffers\PixelFormat;
-use Surface\Contracts\Framebuffers\ScanDirection;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\Contracts\NutsAndBolts\Endianness;
+use Surface\NutsAndBolts\FormatSpec;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796ColorMode;
+use Surface\Contracts\NutsAndBolts\StatesFormat;
+use Surface\Contracts\NutsAndBolts\PixelFormat;
+use Surface\Contracts\NutsAndBolts\ScanDirection;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\PipeablePanel;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxMemoryWrites;
 
-class ST7796 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
+class ST7796 extends Bootable implements DisplayPanel, PipeablePanel, Switchable, StatesFormat, TransmitsFromMemory
 {
     use ST7796Bootstrap;
     use ST77xxFills;
     use ConjuresOverSPI;
     use ST77xxOrientation;
     use ST77xxPipes;
+    use ST77xxMemoryWrites;
 
     protected FormatSpec $format_spec;
 
@@ -107,7 +112,7 @@ class ST7796 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
 
     public function generateFormatSpec(): FormatSpec
     {
-        /** @var ST7789ColorMode $color_mode */
+        /** @var ST7796ColorMode $color_mode */
         $color_mode = $this->config()->get('color_mode');
         return new FormatSpec(
             PixelFormat::ROW_MAJOR,

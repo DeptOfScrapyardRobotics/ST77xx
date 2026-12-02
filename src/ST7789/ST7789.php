@@ -12,22 +12,26 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789MADControl;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxFills;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
 use GeneralPurposeIO\IntegratedCircuits\Bootable;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\Endianness;
-use Surface\Contracts\Framebuffers\FormatSpec;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\Contracts\NutsAndBolts\Endianness;
+use Surface\NutsAndBolts\FormatSpec;
+use Surface\Contracts\NutsAndBolts\StatesFormat;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\PipeablePanel;
-use Surface\Contracts\Framebuffers\PixelFormat;
-use Surface\Contracts\Framebuffers\ScanDirection;
+use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxMemoryWrites;
+use Surface\Contracts\NutsAndBolts\PixelFormat;
+use Surface\Contracts\NutsAndBolts\ScanDirection;
 
-class ST7789 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
+class ST7789 extends Bootable implements DisplayPanel, PipeablePanel, Switchable, StatesFormat, TransmitsFromMemory
 {
     use ST7789Bootstrap;
     use ST77xxFills;
     use ConjuresOverSPI;
     use ST77xxOrientation;
     use ST77xxPipes;
+    use ST77xxMemoryWrites;
 
     protected FormatSpec $format_spec;
 
@@ -95,7 +99,7 @@ class ST7789 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
         return $this->props;
     }
 
-    /** How the panel wants its bytes packed: row-major, big-endian, at the colour mode's depth. */
+    /** How the panel wants its bytes packed: row-major, big-endian, at the color mode's depth. */
     public function formatSpec(): FormatSpec
     {
         return $this->format_spec;

@@ -10,14 +10,14 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796ColorMode;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
-use Surface\Contracts\Framebuffers\BitDepth;
+use Surface\Contracts\NutsAndBolts\BitDepth;
 
 /*
-| Every panel runs in 12-, 16- or 18-bit colour and can switch at any time.
-| Nothing the package draws favours one depth: fill() packs its colour from
+| Every panel runs in 12-, 16- or 18-bit color and can switch at any time.
+| Nothing the package draws favors one depth: fill() packs its color from
 | the panel's current FormatSpec, in whole-pixel chunks.
 |
-| Test colour: red 0xFF, green 0x80, blue 0x10 — every channel different, so
+| Test color: red 0xFF, green 0x80, blue 0x10 — every channel different, so
 | a swapped or shifted channel shows.
 |   12-bit RGB444, two pixels per three bytes:  F8 1F 81
 |   16-bit RGB565, big-endian:                  FC 02
@@ -55,7 +55,7 @@ $fills = [
 ];
 
 foreach ($fills as $bits => [$pixel, $chunks]) {
-    it("fills in {$bits}-bit colour with whole-pixel packets", function (Closure $make, array $modes, array $colmod) use ($bits, $chunks): void {
+    it("fills in {$bits}-bit color with whole-pixel packets", function (Closure $make, array $modes, array $colmod) use ($bits, $chunks): void {
         $panel = $make(3, 2, 4);
         $spi = spiOf($panel);
 
@@ -74,7 +74,7 @@ foreach ($fills as $bits => [$pixel, $chunks]) {
     })->with('panels');
 }
 
-it('switches colour mode at will, and every fill follows the mode in force', function (Closure $make, array $modes, array $colmod): void {
+it('switches color mode at will, and every fill follows the mode in force', function (Closure $make, array $modes, array $colmod): void {
     $panel = $make(2, 1, 64);
     $spi = spiOf($panel);
     $before = count($spi->writes);
@@ -97,7 +97,7 @@ it('switches colour mode at will, and every fill follows the mode in force', fun
         ->and($panel->formatSpec()->bit_depth)->toBe(BitDepth::B18);
 })->with('panels');
 
-it('accepts the colour mode as a bit depth too', function (Closure $make, array $modes, array $colmod): void {
+it('accepts the color mode as a bit depth too', function (Closure $make, array $modes, array $colmod): void {
     $panel = $make(1, 1, 64);
 
     foreach ([12, 16, 18] as $bits) {
@@ -154,10 +154,20 @@ it('scales each 8-bit channel to the depth in force', function (Closure $make, a
         ->and($rgb444)->toBe([0x13, 0x51, 0x35]);
 })->with('panels');
 
-it('rejects a colour channel outside 0 to 255', function (Closure $make): void {
+it('rejects a color channel outside 0 to 255', function (Closure $make): void {
     $panel = $make(1, 1, 64);
 
     expect(fn () => $panel->fill(256, 0, 0))->toThrow(ST77xxException::class, 'red')
         ->and(fn () => $panel->fill(0, -1, 0))->toThrow(ST77xxException::class, 'green')
         ->and(fn () => $panel->fill(0, 0, 300))->toThrow(ST77xxException::class, 'blue');
 })->with('panels');
+
+foreach ([12, 16, 18] as $bits) {
+    it("builds its {$bits}-bit format and describes it", function (Closure $make, array $modes) use ($bits): void {
+        $panel = $make(3, 2, 4);
+
+        $panel->color_mode = $modes[$bits];
+
+        expect($panel->formatSpec()->describe())->toBe("{$bits}-bit rows, high byte first");
+    })->with('panels');
+}

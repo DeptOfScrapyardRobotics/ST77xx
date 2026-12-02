@@ -5,8 +5,8 @@ namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Enums;
 /**
  * Interface Pixel Format (COLMOD, 0x3A) register values.
  *
- * Bits [6:4] select the RGB interface colour format and bits [2:0] the
- * control (MCU) interface colour format. The cases below set both nibbles
+ * Bits [6:4] select the RGB interface color format and bits [2:0] the
+ * control (MCU) interface color format. The cases below set both nibbles
  * to the same depth, which is the configuration used over SPI.
  */
 enum ST7789ColorMode: int

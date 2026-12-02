@@ -7,7 +7,7 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeSPITransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use Surface\Contracts\Framebuffers\BitDepth;
+use Surface\Contracts\NutsAndBolts\BitDepth;
 
 /** @return array{0: ST7796, 1: FakeSPITransport} */
 function st7796(?ST7796Configuration $config = null, bool $boot = true): array
@@ -52,7 +52,7 @@ it('boots with the ST7796S init sequence, extended commands unlocked and locked 
         ]);
 });
 
-it('boots with the configured orientation, colour mode and inversion', function (): void {
+it('boots with the configured orientation, color mode and inversion', function (): void {
     [, $spi] = st7796(new ST7796Configuration(
         mad_ctrl: new ST7796MADControl(false, false, false, false, true, false),
         color_mode: ST7796ColorMode::COLOR18,

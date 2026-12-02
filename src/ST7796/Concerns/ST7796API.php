@@ -17,7 +17,7 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796OpCode;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use Surface\Contracts\Framebuffers\FormatSpec;
+use Surface\NutsAndBolts\FormatSpec;
 
 trait ST7796API
 {

@@ -4,7 +4,8 @@ namespace DeptOfScrapyardRobotics\Displays\ST77xx\Transports;
 
 use GeneralPurposeIO\Contracts\Digital\DigitalOutTransport;
 use GeneralPurposeIO\Contracts\SPI\SPITransport;
-use GeneralPurposeIO\Contracts\SPI\WritesFromMemory;
+use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 
 /** 4-wire SPI: DC low for the command byte, high for its parameters and for pixel data; RST pulses on boot. */
 class ST77xxSPITransport extends ST77xxDataTransport
@@ -61,6 +62,17 @@ class ST77xxSPITransport extends ST77xxDataTransport
         foreach (array_chunk($data, $this->max_packet_size) as $chunk) {
             $this->checked('data', count($chunk), $this->transport->write($chunk));
         }
+    }
+
+    /** One packet from memory: DC high, then the span bytes in one write. */
+    protected function sendDataFrom(array $spans): void
+    {
+        if (! $this->transport instanceof WritesFromMemory) {
+            throw ST77xxException::busCannotSendFromMemory($this->transport::class, WritesFromMemory::class);
+        }
+
+        $this->dc->high();
+        $this->checked('data', array_sum(array_column($spans, 1)), $this->transport->writeFrom($spans));
     }
 
     protected function sendCommand(int $register, array $command_data = []): int

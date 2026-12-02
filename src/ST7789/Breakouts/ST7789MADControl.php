@@ -10,7 +10,7 @@ use GeneralPurposeIO\IntegratedCircuits\DataRegister;
  *   bit 6 MX  — column address order (right-to-left)
  *   bit 5 MV  — row/column exchange (vertical pixel direction)
  *   bit 4 ML  — vertical refresh order (bottom-to-top)
- *   bit 3 RGB — colour order (1 == BGR)
+ *   bit 3 RGB — color order (1 == BGR)
  *   bit 2 MH  — horizontal refresh order (right-to-left)
  */
 readonly class ST7789MADControl extends DataRegister

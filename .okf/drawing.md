@@ -1,11 +1,14 @@
 ---
 type: Guide
 title: Drawing frames
-description: FormatSpec, packing with a Surface framebuffer, transmit() windows and offsets, mode-neutral fill(), colour-mode switching, piping from memory, live timings.
+description: FormatSpec, packing, transmit() windows and offsets, mode-neutral fill(), color-mode switching, piping from memory, live timings.
 tags: [drawing, formatspec, transmit, rgb565, framebuffer]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-02T03:49:30Z }
 sources:
+  - id: memory
+    resource: src/Concerns/ST77xxMemoryWrites.php
+    title: ST77xxMemoryWrites
   - id: panel
     resource: src/ST7789/ST7789.php
     title: ST7789::transmit() / generateFormatSpec()
@@ -16,8 +19,8 @@ sources:
     resource: src/ST77xxFills.php
     title: ST77xxFills
   - id: native
-    resource: venusian/surface:src/Surface/Framebuffers/Native/NativeFramebufferDriver.php
-    title: Surface NativeFramebufferDriver
+    resource: venusian/topside:src/Surface/NutsAndBolts/FormatSpec.php
+    title: Surface FormatSpec
   - id: pipes
     resource: src/Concerns/ST77xxPipes.php
     title: ST77xxPipes
@@ -31,16 +34,7 @@ sources:
 
 # Packing
 
-Surface framebuffer in the panel's spec (`venusian-surface/framebuffers`):[^native]
-
-```php
-$spec = $panel->formatSpec();
-$fb = (new NativeFramebufferDriver)->full($spec, $panel->width(), $panel->height());
-$fb->writeRgba8($rgba, $panel->width(), $panel->height());
-$panel->transmit(0, 0, $fb->flush($spec, true));
-```
-
-Same spec in and out → flush copies, no conversion.
+Whoever produces the bytes packs them per `formatSpec()`[^native]; the panel converts nothing. A window's bytes are its rows, w × h × bytes per pixel.
 
 # transmit()
 
@@ -50,7 +44,11 @@ Window:[^api] `2A x0h x0l x1h x1l`, `2B y0h y0l y1h y1l`; `x0 = x + x_offset`, `
 
 # Piping
 
-All three chips implement gpio/contracts `PipeablePanel` via `ST77xxPipes`.[^pipes] `openWindow(x, y, w, h)` → `setAddressWindow()` → `2C` → DC high (`beginData()`). Bytes then go on `pixelBus()->writeFrom([[address, length], …])`, read straight from memory. `pixelBus()` = the SPI transport when it implements `WritesFromMemory` (Pi spidev, `PosixSPITransport`), else `null` (FT232H). Surface's `DirectEDisplay` drives it: one window + one `writeFrom()` per changed region.
+All three chips implement gpio/contracts `PipeablePanel` via `ST77xxPipes`.[^pipes] `openWindow(x, y, w, h)` → `setAddressWindow()` → `2C` → DC high (`beginData()`). Bytes then go on `pixelBus()->writeFrom([[address, length], …])`, read straight from memory. `pixelBus()` = the SPI transport when it implements `WritesFromMemory` (Pi spidev, `PosixSPITransport`), else `null` (FT232H). A caller drives it: one window + one `writeFrom()` per changed region.
+
+# transmitFrom()
+
+All three chips implement gpio/contracts `TransmitsFromMemory` through one trait, `ST77xxMemoryWrites`.[^memory] `transmitFrom(x, y, spans, w, h)` → refuses a width that is not a whole number of `formatSpec()->granularity()[0]` columns (`windowNotWholePixels()`, only at 12-bit) and a span total other than `formatSpec()->rowBytes(w) × h` (`wrongByteCount()`), both before any command → `setAddressWindow()` → `2C` → `transport()->dataFrom(spans)`. `dataFrom()` regroups spans into packets of at most `max_packet_size` bytes, cut by address; the SPI transport sends each with DC high as one `WritesFromMemory::writeFrom()`, checked (`spiWriteFailed`); a bus without the contract → `busCannotSendFromMemory()` naming bus class and contract. No byte read in PHP, no mode table in the chip. `transmit()`, `openWindow()` and `pixelBus()` unchanged. Pinned per chip by `TransmitFromMemoryTest`.
 
 # fill()
 
@@ -76,8 +74,9 @@ Full window, `2C`, chunks of whole units ≤ `max_packet_size`.
 |---|---|---|---|---|---|
 | FT232H, ST7789 240×320, 2048-byte packets | 228 ms | 280–370 ms | 182–229 ms (153 600 B) | 17 ms | 5.4 fps |
 | Pi 5 spidev0.0, ST7796 480×320, 4092-byte packets | 163 ms | 273–278 ms | 273–277 ms (307 200 B) | 8 ms | 3.7 fps |
+| Pi 5 spidev0.0, ST7796 480×320, `transmitFrom()`, DC GPIO22, RST GPIO24 (bus took every write; watched on 2026-12-01: the eight bars and the bordered block shown as sent, colors, order and place right) | 166 ms | — | 250 ms (307 200 B) | 7 ms | — |
 
-Pi frame ≈ 307 200 B × 8 / 10 MHz = 246 ms: clock-bound. Packing a 480×320 RGBA8 pattern through the native framebuffer: ~175 ms on the Pi.
+Pi frame ≈ 307 200 B × 8 / 10 MHz = 246 ms: clock-bound.
 
 # Related
 
@@ -86,5 +85,6 @@ Pi frame ≈ 307 200 B × 8 / 10 MHz = 246 ms: clock-bound. Packing a 480×320 R
 [^panel]: ST7789::transmit() / generateFormatSpec()
 [^api]: setAddressWindow()
 [^fill]: ST77xxFills
-[^native]: Surface NativeFramebufferDriver
+[^native]: Surface FormatSpec
+[^memory]: ST77xxMemoryWrites
 [^pipes]: ST77xxPipes

@@ -10,11 +10,11 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeSPITransport;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\Endianness;
-use Surface\Contracts\Framebuffers\FormatSpec;
-use Surface\Contracts\Framebuffers\PixelFormat;
-use Surface\Contracts\Framebuffers\ScanDirection;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\Contracts\NutsAndBolts\Endianness;
+use Surface\NutsAndBolts\FormatSpec;
+use Surface\Contracts\NutsAndBolts\PixelFormat;
+use Surface\Contracts\NutsAndBolts\ScanDirection;
 
 /** @return array{0: ST7789, 1: FakeSPITransport, 2: \DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeOutputPin} */
 function st7789(?ST7789Configuration $config = null, bool $boot = true): array
@@ -61,7 +61,7 @@ it('boots with the datasheet init sequence', function (): void {
         ]);
 });
 
-it('boots with the configured orientation, colour mode and panel registers', function (): void {
+it('boots with the configured orientation, color mode and panel registers', function (): void {
     [, $spi] = st7789(new ST7789Configuration(
         mad_ctrl: new ST7789MADControl(pixel_direction_vertical: true),
         color_mode: ST7789ColorMode::COLOR18,
@@ -73,7 +73,7 @@ it('boots with the configured orientation, colour mode and panel registers', fun
         ->and($spi->commands())->not->toContain([0x21, []]);
 });
 
-it('describes its bytes as big-endian row-major pixels at the colour mode depth', function (): void {
+it('describes its bytes as big-endian row-major pixels at the color mode depth', function (): void {
     [$panel] = st7789(boot: false);
 
     $spec = $panel->formatSpec();
@@ -84,7 +84,7 @@ it('describes its bytes as big-endian row-major pixels at the colour mode depth'
         ->and($spec->endianness)->toBe(Endianness::MSB);
 });
 
-it('rebuilds the format spec when the colour mode changes', function (): void {
+it('rebuilds the format spec when the color mode changes', function (): void {
     [$panel, $spi] = st7789();
     $before = count($spi->writes);
 

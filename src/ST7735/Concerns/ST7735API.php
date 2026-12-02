@@ -19,7 +19,7 @@ use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Enums\ST7735OpCode;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\ST7735Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use Surface\Contracts\Framebuffers\FormatSpec;
+use Surface\NutsAndBolts\FormatSpec;
 
 trait ST7735API
 {

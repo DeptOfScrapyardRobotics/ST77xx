@@ -1,11 +1,11 @@
 ---
 type: Package
 title: dept-of-scrapyard-robotics/st77xx
-description: ST7735, ST7789 and ST7796 TFT drivers for scrapyard-io/framework 0.10 — identity, requires, shared class shape, errors.
+description: ST7735, ST7789 and ST7796 TFT drivers for scrapyard-io/framework 0.11 — identity, requires, shared class shape, errors.
 resource: composer.json
 tags: [st7735, st7789, st7796, tft, display, spi, package]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-02T03:36:38Z }
 sources:
   - id: composer
     resource: composer.json
@@ -28,7 +28,7 @@ sources:
 
 | Field | Value |
 |---|---|
-| Composer | `dept-of-scrapyard-robotics/st77xx` **0.10.0**, alias `dev-main` → `0.10.x-dev` |
+| Composer | `dept-of-scrapyard-robotics/st77xx` **0.11.0**, alias `dev-main` → `0.11.x-dev` |
 | PHP | `^8.4\|^8.5\|^8.6` |
 | Namespace | `DeptOfScrapyardRobotics\Displays\ST77xx\` → `src/` |
 | Provider | `Providers\ST77xxServiceProvider` (`extra.venusian.providers`) |
@@ -40,10 +40,11 @@ Split components only.[^composer]
 
 | Package | Why |
 |---|---|
-| `gpio/contracts` | SPI + digital-out transport, `DisplayPanel` + children, `DataCommander`; exception root |
-| `gpio/integrated-circuits` | `Bootable`, `DataRegister` |
-| `gpio/nuts-and-bolts` | `byte2bits()` in breakouts |
-| `venusian-surface/contracts` | `FormatSpec` + framebuffer enums |
+| `gpio/contracts` ^0.11.1 | SPI + digital-out transport, `DisplayPanel` + children, `DataCommander`, `NutsAndBolts\WritesFromMemory`; exception root |
+| `gpio/integrated-circuits` ^0.11.1 | `Bootable`, `DataRegister` |
+| `gpio/nuts-and-bolts` ^0.11.1 | `byte2bits()` in breakouts |
+| `venusian-surface/contracts` ^0.11.0 | `StatesFormat` + the format enums |
+| `venusian-surface/nuts-and-bolts` ^0.11.0 | `FormatSpec` |
 | `venusian-voyager/nuts-and-bolts` | `ServiceProvider` |
 | `venusian-voyager/vessel` | `ControlPanel` — `spi()` resolves `gpio.spi` / `gpio.digital` |
 
@@ -63,11 +64,11 @@ Shared: `Transports\ST77xxSPITransport`, `ST77xxFills`, `ST77xxException`, `Prov
 
 Build: `conjure('{chip}')` / `{Chip}::spi(...)` → booted panel. By hand: `new {Chip}(ST77xxDataTransport $transport, {Chip}Configuration $props, bool $boot_now = false)`. `close()` → transport releases DC + RST; bus slave stays with its driver.
 
-`formatSpec()` / `generateFormatSpec()` / `setFormatSpec()` are plain methods: Surface 0.10 has no `FormatSpecification` interface.
+`formatSpec()` answers Surface's `StatesFormat`; `generateFormatSpec()` / `setFormatSpec()` are plain methods.
 
 Every SPI write checked: short or failed → `spiWriteFailed`.[^transport] SPI has no acknowledge: absent panel boots without error.
 
-Colour mode: 12 / 16 / 18-bit, switchable any time; FormatSpec + `fill()` follow.[^fill]
+Color mode: 12 / 16 / 18-bit, switchable any time; FormatSpec + `fill()` follow.[^fill]
 
 # Errors
 
@@ -83,6 +84,9 @@ Colour mode: 12 / 16 / 18-bit, switchable any time; FormatSpec + `fill()` follow
 | `spiWriteFailed` | bus wrote fewer bytes than asked |
 | `invalidPacketSize` | `max_packet_size` < 1 |
 | `invalidRegisterValue` | breakout field (gamma bytes included; ST7735 gamma 0–63) or fill channel out of range |
+| `busCannotSendFromMemory` | `transmitFrom()` on a bus without `WritesFromMemory` |
+| `wrongByteCount` | `transmitFrom()` span total other than `rowBytes(width) × height`; nothing sent |
+| `windowNotWholePixels` | `transmitFrom()` width not a whole number of column units (odd at 12-bit); nothing sent |
 | `invalidColorMode` | `setPixelFormat()` int not 12 / 16 / 18 |
 | `invalidProperty` | unknown key, or write to key without setter |
 

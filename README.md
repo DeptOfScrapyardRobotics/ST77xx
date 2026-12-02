@@ -3,9 +3,9 @@
 [![Latest Version on Packagist](https://img.shields.io/packagist/v/dept-of-scrapyard-robotics/st77xx.svg)](https://packagist.org/packages/dept-of-scrapyard-robotics/st77xx)
 [![License](https://img.shields.io/packagist/l/dept-of-scrapyard-robotics/st77xx.svg)](LICENSE)
 
-Drive ST7735, ST7789 and ST7796 colour TFT displays from PHP over SPI, using the ScrapyardIO GPIO framework.
+Drive ST7735, ST7789 and ST7796 color TFT displays from PHP over SPI, using the ScrapyardIO GPIO framework.
 
-`dept-of-scrapyard-robotics/st77xx` boots each controller with its datasheet init sequence and writes frames into its RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, which is what a Surface framebuffer produces. Orientation, colour mode, inversion and every power, gamma and timing register are typed settings.
+`dept-of-scrapyard-robotics/st77xx` boots each controller with its datasheet init sequence and writes frames into its RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, as a list or piped from memory. Orientation, color mode, inversion and every power, gamma and timing register are typed settings.
 
 ```
 ext-posi / ext-ftdi            1:1 system and libftdi calls
@@ -18,12 +18,11 @@ ext-posi / ext-ftdi            1:1 system and libftdi calls
 ## Requirements
 
 - PHP 8.4 or newer
-- A Venusian 0.10 application with the `scrapyard-io/framework` 0.10 components (`gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
-- `venusian-surface/contracts` 0.10, for the `FormatSpec` each panel describes its bytes with
+- A Venusian 0.11 application with the `scrapyard-io/framework` 0.11.1 components (`gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
+- `venusian-surface/contracts` and `venusian-surface/nuts-and-bolts` 0.11, for the `FormatSpec` each panel states its bytes in
 - An adapter for your hardware:
   - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board: `spidev` and `libgpiod`, needs `ext-posi`
   - `microscrap/scrapyard-usb` (driver `usb`) for FTDI MPSSE boards such as the FT232H, needs `ext-ftdi`
-- `venusian-surface/framebuffers` 0.10 if you want Surface to pack your frames
 
 ## Installation
 
@@ -63,17 +62,13 @@ return [
 ```
 
 ```php
-use Surface\Framebuffers\Native\NativeFramebufferDriver;
-
 $panel = app('circuit')->conjure('st7796');   // connected, reset and booted
 
 $panel->fill(0, 0, 255);                       // solid blue
 
-$spec = $panel->formatSpec();                  // row-major, 16-bit, high byte first
-$fb = (new NativeFramebufferDriver)->full($spec, $panel->width(), $panel->height());
-$fb->writeRgba8($rgba, $panel->width(), $panel->height());   // any RGBA8 image of that size
-
-$panel->transmit(0, 0, $fb->flush($spec, true));
+// row-major, 16-bit, high byte first: a magenta 64×64 block in the middle
+$magenta = array_merge(...array_fill(0, 64 * 64, [0xF8, 0x1F]));
+$panel->transmit(208, 128, $magenta, 64, 64);
 ```
 
 On a Raspberry Pi 5 at 10 MHz the panel boots in about 160 ms and takes a full 480×320 frame (307,200 bytes) in about 275 ms; 10 MHz alone needs 246 ms for those bytes.
@@ -125,7 +120,7 @@ Shared by all three:
 | `width`, `height` | panel size in the orientation `mad_ctrl` sets |
 | `max_packet_size` | largest data write, in bytes |
 | `x_offset`, `y_offset` | where the visible area starts in controller memory, in that orientation |
-| `mad_ctrl` | orientation and colour order (MADCTL) |
+| `mad_ctrl` | orientation and color order (MADCTL) |
 | `color_mode` | 12-, 16- or 18-bit pixels; defaults to 16-bit RGB565 |
 | `invert_display` | display inversion at boot |
 | `gamma_positive`, `gamma_negative` | gamma tables |
@@ -177,26 +172,15 @@ The offsets are added to every window the panel opens. Rotating that panel moves
 
 ## Drawing
 
-The panel does not keep pixels. You send it bytes already packed the way `formatSpec()` describes: rows top to bottom, pixels left to right, and in 16-bit mode each pixel two bytes, high byte first. A 320×240 frame is 153,600 bytes. A Surface framebuffer created with the panel's spec packs them for you, and flushing it in that same spec copies the bytes with no conversion:
-
-```php
-$spec = $panel->formatSpec();
-$fb = (new NativeFramebufferDriver)->full($spec, $panel->width(), $panel->height());
-$fb->writeRgba8($rgba, $panel->width(), $panel->height());
-
-$panel->transmit(0, 0, $fb->flush($spec, true));
-```
+The panel does not keep pixels. You send it bytes already packed the way `formatSpec()` describes: rows top to bottom, pixels left to right, and in 16-bit mode each pixel two bytes, high byte first. A 320×240 frame is 153,600 bytes.
 
 `transmit($x, $y, $bytes, $width, $height)` opens a window over that rectangle, starts a memory write, and streams the bytes. Width and height default to the whole panel. To redraw part of the screen, send only that window:
 
 ```php
-use Surface\Contracts\Framebuffers\Region;
-
-$region = new Region(208, 128, 64, 64);
-$panel->transmit($region->x, $region->y, $fb->flushRegion($region, $spec, true), $region->width, $region->height);
+$panel->transmit(208, 128, $magenta, 64, 64);   // 64 × 64 pixels × 2 bytes
 ```
 
-`fill($red, $green, $blue)` paints the whole panel one colour without building a frame. Channels are 0 to 255, and the fill packs them for the colour mode the panel is in right now:
+`fill($red, $green, $blue)` paints the whole panel one color without building a frame. Channels are 0 to 255, and the fill packs them for the color mode the panel is in right now:
 
 | Mode | Bytes per pixel | Packing |
 |---|---|---|
@@ -219,10 +203,21 @@ All three chips are `PipeablePanel`s (gpio/contracts), so pixel bytes can reach 
 
 ```php
 $panel->openWindow(0, 0, $panel->width(), $panel->height());
-$panel->pixelBus()->writeFrom([[$framebuffer->pointer(), $panel->width() * $panel->height() * 2]]);
+$panel->pixelBus()->writeFrom([[$address, $panel->width() * $panel->height() * 2]]);   // $address holds the frame, packed per formatSpec()
 ```
 
-`pixelBus()` is `null` unless the SPI connection can write from memory. Today that is the Pi's spidev (`PosixSPITransport` in microscrap/scrapyard-linux); FT232H connections answer `null`. You rarely call these yourself: attach the panel to Surface with `app('displays')->panel('st7796', direct: true)`, and its `DirectEDisplay` opens a window for each changed region and pipes the rows out of the framebuffer's ext-fb memory.
+`pixelBus()` is `null` unless the SPI connection can write from memory. Today that is the Pi's spidev (`PosixSPITransport` in microscrap/scrapyard-linux); FT232H connections answer `null`. The memory must stay valid until `writeFrom()` returns.
+
+### Transmitting from memory
+
+All three chips are also `TransmitsFromMemory` panels. `transmitFrom($x, $y, $spans, $width, $height)` takes the same bytes as `transmit()`, already in memory in this process, as `[address, length]` spans: it opens the window, sends the memory write command, and has the panel's transport send the spans with DC high, in packets of `max_packet_size` bytes cut by address. No PHP string or array holds the bytes, and the chip checks every packet's result.
+
+The spans must hold exactly the window's bytes in the current color mode: `formatSpec()->rowBytes($width) × $height`, which is 2 bytes a pixel at 16-bit, 3 at 18-bit, and 3 bytes for every 2 pixels at 12-bit. At 12-bit the width must be even. A wrong total is refused with `wrongByteCount()`, an odd 12-bit width with `windowNotWholePixels()`, both before a command goes out. A bus that cannot write from memory is refused with `busCannotSendFromMemory()`. The memory must stay valid until the call returns.
+
+```php
+// $address holds a 480×320 frame at 16-bit: 307,200 bytes
+$panel->transmitFrom(0, 0, [[$address, 480 * 320 * 2]]);
+```
 
 ## Settings
 
@@ -259,7 +254,7 @@ Every SPI write is checked: a write the bus refuses or cuts short throws `spiWri
 | `spiWriteFailed` | the bus wrote fewer bytes than asked |
 | `invalidPacketSize` | `max_packet_size` below 1 |
 | `invalidRegisterValue` | a register value or fill channel out of range |
-| `invalidColorMode` | a colour mode other than 12, 16 or 18 bits |
+| `invalidColorMode` | a color mode other than 12, 16 or 18 bits |
 | `invalidProperty` | an unknown property or configuration key, or a write to a read-only one |
 
 ## Closing
@@ -294,7 +289,7 @@ $panel->close();
 
 | 0.8 | 0.10 |
 |---|---|
-| `scrapyard-io/framework` 0.8 components, `surface/contracts` | the 0.10 components, `venusian-surface/contracts` |
+| `scrapyard-io/framework` 0.8 components, `surface/contracts` | the 0.10 components, `venusian-surface/contracts` (0.11: also `venusian-surface/nuts-and-bolts`) |
 | `Circuit::conjure()`, `SPI::driver(...)`, `DigitalIO::driver(...)` | `app('circuit')->conjure()`, `{Chip}::spi()`, `app('gpio.spi')->driver(...)` |
 | panels implemented Surface's `FormatSpecification` | Surface 0.10 has no such interface; `formatSpec()` is unchanged |
 | `speed: null` ran the FT232H at 400 kHz | `speed` defaults to 10 MHz and is applied to the chip select |
@@ -311,7 +306,7 @@ composer install
 vendor/bin/pest
 ```
 
-The suite runs against recording fake buses and pins, so it needs no hardware. The panels were also checked on hardware for this release, with someone watching: a 480×320 ST7796 on a Raspberry Pi 5's SPI and a 240×320 ST7789 on an FT232H's SPI. Both showed the right solid colours, a test pattern, a window write, a quarter turn and back, inversion and display off and on.
+The suite runs against recording fake buses and pins, so it needs no hardware. The panels were also checked on hardware for this release, with someone watching: a 480×320 ST7796 on a Raspberry Pi 5's SPI and a 240×320 ST7789 on an FT232H's SPI. Both showed the right solid colors, a test pattern, a window write, a quarter turn and back, inversion and display off and on.
 
 ## Security
 

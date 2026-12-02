@@ -3,12 +3,12 @@
 namespace DeptOfScrapyardRobotics\Displays\ST77xx;
 
 use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use Surface\Contracts\Framebuffers\BitDepth;
-use Surface\Contracts\Framebuffers\FormatSpec;
+use Surface\Contracts\NutsAndBolts\BitDepth;
+use Surface\NutsAndBolts\FormatSpec;
 
 /**
- * Solid fill straight to panel RAM, packed for whatever colour mode the panel
- * is in right now. The colour is given as 8-bit channels and scaled down:
+ * Solid fill straight to panel RAM, packed for whatever color mode the panel
+ * is in right now. The color is given as 8-bit channels and scaled down:
  *   12-bit  RGB444, two pixels per three bytes (an odd count is padded)
  *   16-bit  RGB565, high byte first
  *   18-bit  RGB666, each channel left-aligned in its byte
@@ -56,7 +56,7 @@ trait ST77xxFills
     }
 
     /**
-     * The repeating byte group for one solid colour: one pixel, or a pixel pair at 12-bit.
+     * The repeating byte group for one solid color: one pixel, or a pixel pair at 12-bit.
      *
      * @return list<int>
      */

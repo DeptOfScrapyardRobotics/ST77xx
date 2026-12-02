@@ -7,7 +7,7 @@ use GeneralPurposeIO\IntegratedCircuits\DataRegister;
 /**
  * LCMCTRL (0xC0) — LCM control, single parameter byte.
  *
- * Each bit conditionally inverts a corresponding MADCTL behaviour:
+ * Each bit conditionally inverts a corresponding MADCTL behavior:
  *   bit 6 XMY  — inverse the MY (row address order)
  *   bit 5 XBGR — inverse the RGB/BGR order
  *   bit 4 XINV — inverse the display data
