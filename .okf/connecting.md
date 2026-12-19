@@ -2,9 +2,9 @@
 type: Guide
 title: Connecting an ST77xx panel
 description: conjure() and the spi() factory, SPI mode and clock, sharing a bus, DC and RST, building the transport by hand.
-tags: [spi, transport, dc, rst, conjure, mpsse, spidev]
+tags: [spi, transport, dc, rst, conjure, ft232h, spidev]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:30:00Z }
 sources:
   - id: factory
     resource: src/Concerns/ConjuresOverSPI.php
@@ -23,30 +23,24 @@ sources:
 
 # spi()
 
-`{Chip}::spi(string $driver, string|int $device, array $dc, array $rst, int $chip_select = 0, int $mode = 0, int $speed = 10_000_000, ?int $width = null, ?int $height = null, array $mad_ctrl = [], ?int $x_offset = null, ?int $y_offset = null, ?bool $invert_display = null, bool $boot_now = true)`[^factory]
+`{Chip}::spi(string $driver, string|int $device, array $dc, array $rst, int $chip_select = 0, int $mode = 0, int $speed = 10_000_000, array $panel = [], bool $boot_now = true)`[^factory]
 
-- `mode` not 0–3 or `speed` < 1 → refused before bus touched.
+- `mode` not 0–3, `speed` < 1 or an unknown `panel` key → refused before the bus is touched.
 - Bus not connected → opened in `mode` at `speed`. Already open → shared; another mode refused.
-- `$spi->speed($speed)` on this chip select whatever bus clock. Default 10 MHz, not the adapter's (FT232H adapter default 400 kHz).
-- `dc`, `rst` = `{driver, device, pin}` outputs from `gpio.digital`, opened after the bus: FT232H pins ride the SPI engine's context.[^conjure-tests]
-- Null `width` / `height` / offsets / `invert_display` → controller defaults. `mad_ctrl` = named flags of `{Chip}MADControl`.
+- `$spi->speed($speed)` on this chip select whatever the bus clock.
+- `dc`, `rst` = `{driver, device, pin}` outputs from `gpio.digital`, opened after the bus, so FT232H pins ride the SPI engine's context.[^conjure-tests]
+- `panel` = the configuration's constructor arguments by name.
 
 # Transport
 
 `new ST77xxSPITransport(SPITransport $transport, DigitalOutTransport $dc, DigitalOutTransport $rst, int $max_packet_size = 2048)`[^transport]
 
-- `command(reg, params)`: DC low → `[reg]` → params as data, DC high.
-- `data(array|string)`: DC high, packets ≤ `max_packet_size`; SPI adapters split long writes themselves.
-- `reset(us)`: RST high → low → high, `us` each. `close()`: DC + RST `close()`.
+- `command(reg, params)`: DC low → `[reg]` → DC high → params.
+- `data(array|string)`, `dataFrom(spans)`: DC high, packets ≤ `max_packet_size`; spans cut by address.
+- `reset()`: RST high 10 ms → low 10 ms → high 120 ms. The datasheets want 120 ms between a reset and `11`.
+- `pause(us)`: a wait inside the transaction. `close()`: DC + RST `close()`.
 
-# Benches
-
-| Bench | `device` | `chip_select` | DC | RST |
-|---|---|---|---|---|
-| Pi 5, driver `native` | 0 (spidev0) | 0 (CE0) | device 0 pin 22 | device 0 pin 24 |
-| FT232H, driver `usb` | `ft232h` | 0 (D4) | pin 1 (D5) | pin 2 (D6) |
-
-FT232H `chip_select` 0–3 = D4–D7, 4–11 = C0–C7.
+FT232H `chip_select` and pins 0–3 = D4–D7, 4–11 = C0–C7.
 
 # By hand
 

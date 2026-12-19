@@ -1,5 +1,12 @@
 <?php
 
+/*
+| conjure('st7789') builds the panel from default_config, or the config named.
+| A config is named after its protocol unless it carries 'protocol'. 'panel'
+| holds ST7789Configuration's constructor arguments by name: width,
+| height, x_offset, y_offset, orientation, bgr, invert_display, color_mode, and
+| the chip's own registers.
+*/
 return [
     'default_config' => 'spi',
     'configs' => [
@@ -8,13 +15,7 @@ return [
             'device' => '',
             'chip_select' => 0,
             'mode' => 0,
-            'speed' => 10_000_000,  // Hz, this chip select's clock
-            'width' => null,        // null keeps the controller's default size
-            'height' => null,
-            'mad_ctrl' => [],       // named MADControl flags, e.g. ['pixel_direction_vertical' => true]
-            'x_offset' => null,     // null keeps the controller's default offsets
-            'y_offset' => null,
-            'invert_display' => null, // null keeps the controller's default
+            'speed' => 10_000_000,
             'dc' => [
                 'driver' => 'none',
                 'device' => '',
@@ -24,6 +25,10 @@ return [
                 'driver' => 'none',
                 'device' => '',
                 'pin' => 1,
+            ],
+            'panel' => [
+                'width' => 240,
+                'height' => 240,
             ],
         ],
     ],

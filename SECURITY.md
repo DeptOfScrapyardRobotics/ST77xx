@@ -25,7 +25,7 @@ no response-time commitment.
 st77xx is plain PHP. It writes ST7735, ST7789 and ST7796 commands and pixel data through the bus
 and pin transports `scrapyard-io/framework` hands it, and holds no native code of its own. What a
 PHP process may touch is decided below it: the adapter (`microscrap/scrapyard-linux` over
-ext-posi, `microscrap/scrapyard-usb` over ext-ftdi) and the operating system's permissions on the
+ext-chardev and ext-gpiod, `microscrap/scrapyard-ftdi` over ext-ftdi) and the operating system's permissions on the
 SPI, GPIO or USB device. Grant those through device groups or udev rules scoped to the hardware,
 not by running PHP as root.
 
@@ -36,7 +36,7 @@ not by running PHP as root.
 - **Writes are checked.** Register values outside their ranges throw before anything is written, a
   shared bus in another SPI mode is refused, and a refused or short bus write throws instead of
   being ignored.
-- **Frame bytes are not validated.** `transmit()` sends the bytes it is given; the panel shows them.
+- **Frame bytes are counted, not read.** A frame must fill its window exactly; what the bytes say is not checked.
 
 A report is in scope when this package writes a command or a bus frame it was not asked to, drives
 a pin other than its configured DC and RST, or lets a well-formed call leave the controller in a

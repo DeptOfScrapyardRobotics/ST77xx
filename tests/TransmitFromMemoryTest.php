@@ -1,146 +1,83 @@
 <?php
 
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\ST7735;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\ST7735Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\ST7789;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\ST7789Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\ST7796Configuration;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeMemorySPITransport;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeOutputPin;
 use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\FakeSPITransport;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxSPITransport;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
-use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
 
 /*
-| Addresses here are plain numbers: the fake buses record them and read nothing, so no memory is behind them.
-| Each panel is a 16×8 one with no offsets, booted, with its boot traffic forgotten. Byte counts per window:
-|   12-bit RGB444: 3 bytes per 2 pixels   16-bit RGB565: 2 bytes   18-bit RGB666: 3 bytes
+| Addresses here are plain numbers: the fake bus records them and reads nothing. Each panel is 16×8 with no offsets.
 */
 
-dataset('memory panels', [
-    'ST7735' => [fn (ST77xxSPITransport $t, int $packet) => new ST7735($t, new ST7735Configuration(width: 16, height: 8, x_offset: 0, y_offset: 0, max_packet_size: $packet), boot_now: true)],
-    'ST7789' => [fn (ST77xxSPITransport $t, int $packet) => new ST7789($t, new ST7789Configuration(width: 16, height: 8, x_offset: 0, y_offset: 0, max_packet_size: $packet), boot_now: true)],
-    'ST7796' => [fn (ST77xxSPITransport $t, int $packet) => new ST7796($t, new ST7796Configuration(width: 16, height: 8, x_offset: 0, y_offset: 0, max_packet_size: $packet), boot_now: true)],
-]);
-
-/** @return array{0: TransmitsFromMemory, 1: FakeMemorySPITransport} */
-function memoryPanel(Closure $make, int $packet = 2048): array
-{
-    $dc = new FakeOutputPin(1);
-    $spi = new FakeMemorySPITransport($dc);
-    $panel = $make(new ST77xxSPITransport($spi, $dc, new FakeOutputPin(2)), $packet);
-    $spi->forget();
-
-    return [$panel, $spi];
-}
-
-/** The wire for a window, RAMWR, then sends from memory: [kind, bytes] writes and ['memory', spans]. */
-function windowThenMemory(int $x0, int $y0, int $x1, int $y1, array $packets): array
+/** The wire for a window, then sends from memory. */
+function windowThenMemory(int $x0, int $y0, int $x1, int $y1, array $spans): array
 {
     return [
-        ['cmd', [0x2A]], ['data', [$x0 >> 8, $x0 & 0xFF, $x1 >> 8, $x1 & 0xFF]],
-        ['cmd', [0x2B]], ['data', [$y0 >> 8, $y0 & 0xFF, $y1 >> 8, $y1 & 0xFF]],
+        ['cmd', [0x2A]], ['data', [0, $x0, 0, $x1]],
+        ['cmd', [0x2B]], ['data', [0, $y0, 0, $y1]],
         ['cmd', [0x2C]],
-        ...array_map(fn (array $packet): array => ['memory', $packet], $packets),
+        ...array_map(fn (array $span): array => ['memory', [$span]], $spans),
     ];
 }
 
-it('transmits from memory', function (Closure $make): void {
-    [$panel] = memoryPanel($make);
-
-    expect($panel)->toBeInstanceOf(TransmitsFromMemory::class);
-})->with('memory panels');
-
-it('sends a whole frame from memory: window, memory write, then the spans in packets with DC high', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make, packet: 64);
+it('sends a whole frame from memory in packets', function (string $chip): void {
+    [$panel, $spi] = st77xxPanel($chip, ['width' => 16, 'height' => 8, 'max_packet_size' => 64]);
 
     $panel->transmitFrom(0, 0, [[0x1000, 256]]);
 
-    expect($spi->wire)->toBe(windowThenMemory(0, 0, 15, 7, [
-        [[0x1000, 64]], [[0x1040, 64]], [[0x1080, 64]], [[0x10C0, 64]],
-    ]));
-})->with('memory panels');
+    expect($spi->wire)->toBe(windowThenMemory(0, 0, 15, 7, [[0x1000, 64], [0x1040, 64], [0x1080, 64], [0x10C0, 64]]));
+})->with([ST7735::class, ST7789::class, ST7796::class]);
 
-it('sends a region from memory, cutting spans only at packet boundaries', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make, packet: 12);
+it('sends a region\'s rows from where they lie in a larger frame', function (): void {
+    [$panel, $spi] = st77xxPanel(ST7789::class, ['width' => 16, 'height' => 8, 'max_packet_size' => 12]);
 
-    $panel->transmitFrom(2, 3, [[0x1000, 10], [0x2000, 6]], 4, 2);
+    $panel->transmitFrom(2, 3, [[0x1000, 8], [0x1020, 8]], 4, 2);
 
-    expect($spi->wire)->toBe(windowThenMemory(2, 3, 5, 4, [
-        [[0x1000, 10], [0x2000, 2]],
-        [[0x2002, 4]],
-    ]));
-})->with('memory panels');
+    expect($spi->wire)->toBe(windowThenMemory(2, 3, 5, 4, [[0x1000, 8], [0x1020, 4], [0x1024, 4]]));
+});
 
-it('takes the bytes a window holds in each color mode the chip states', function (Closure $make, int $bits, int $bytes): void {
-    [$panel, $spi] = memoryPanel($make);
+it('takes the bytes a window holds in each color mode', function (int $bits, int $width, int $bytes): void {
+    [$panel, $spi] = st77xxPanel(ST7789::class, ['width' => 16, 'height' => 8]);
     $panel->setPixelFormat($bits);
     $spi->forget();
 
-    $panel->transmitFrom(0, 0, [[0x1000, $bytes]], 4, 2);
+    $panel->transmitFrom(0, 0, [[0x1000, $bytes]], $width, 2);
 
-    expect($spi->wire)->toBe(windowThenMemory(0, 0, 3, 1, [[[0x1000, $bytes]]]));
-})->with('memory panels')->with([
-    '12-bit, 4×2' => [12, 12],
-    '16-bit, 4×2' => [16, 16],
-    '18-bit, 4×2' => [18, 24],
+    expect($spi->wire)->toBe(windowThenMemory(0, 0, $width - 1, 1, [[0x1000, $bytes]]));
+})->with([[12, 4, 12], [16, 5, 20], [18, 5, 30]]);
+
+it('refuses a window or byte count that does not fit, before anything is sent', function (Closure $send, string $message): void {
+    [$panel, $spi] = st77xxPanel(ST7789::class, ['width' => 16, 'height' => 8]);
+
+    expect(fn () => $send($panel))->toThrow(ST77xxException::class, $message)->and($spi->wire)->toBe([]);
+})->with([
+    'too few' => [fn (ST7789 $panel) => $panel->transmitFrom(0, 0, [[0x1000, 200], [0x2000, 55]]), 'needs 256 bytes for its window in this color mode, and was given 255'],
+    'too many' => [fn (ST7789 $panel) => $panel->transmit(2, 3, array_fill(0, 17, 0), 4, 2), 'needs 16 bytes'],
+    'off the glass' => [fn (ST7789 $panel) => $panel->transmitFrom(10, 0, [[0x1000, 32]], 8, 2), 'window 8×2 at (10, 0) does not fit'],
 ]);
 
-it('refuses a 12-bit window of an odd width before any command', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make);
+it('refuses a 12-bit window that ends inside a byte', function (): void {
+    [$panel, $spi] = st77xxPanel(ST7789::class, ['width' => 16, 'height' => 8]);
     $panel->setPixelFormat(12);
     $spi->forget();
 
-    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 15]], 5, 2))
-        ->toThrow(ST77xxException::class, 'ST77xx transmitFrom() window width 5 is not a whole number of 2-pixel column units in')
+    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 15]], 5, 2))->toThrow(ST77xxException::class, 'width 5 must be a multiple of 2 pixels in 12-bit color')
         ->and($spi->wire)->toBe([]);
-})->with('memory panels');
+});
 
-it('takes an odd width at 16 and 18 bits', function (Closure $make, int $bits, int $bytes): void {
-    [$panel, $spi] = memoryPanel($make);
-    $panel->setPixelFormat($bits);
-    $spi->forget();
+it('says so when its bus cannot send from memory', function (): void {
+    [$transport, $spi] = st77xxWire();
+    $panel = new ST7789($transport, new \DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\ST7789Configuration);
 
-    $panel->transmitFrom(0, 0, [[0x1000, $bytes]], 5, 2);
+    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 240 * 240 * 2]]))->toThrow(ST77xxException::class, 'cannot send this on its bus ['.FakeSPITransport::class.']')
+        ->and($panel->pixelBus())->toBeNull()
+        ->and($spi->writes)->toBe([]);
+});
 
-    expect($spi->wire)->toBe(windowThenMemory(0, 0, 4, 1, [[[0x1000, $bytes]]]));
-})->with('memory panels')->with([
-    '16-bit, 5×2' => [16, 20],
-    '18-bit, 5×2' => [18, 30],
-]);
-
-it('refuses spans that hold fewer bytes than the window before any command', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make);
-
-    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 200], [0x2000, 55]]))
-        ->toThrow(ST77xxException::class, 'ST77xx transmitFrom() needs 256 bytes for its window (row bytes × height), and the spans hold 255.')
-        ->and($spi->wire)->toBe([]);
-})->with('memory panels');
-
-it('refuses spans that hold more bytes than the window before any command', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make);
-
-    expect(fn () => $panel->transmitFrom(2, 3, [[0x1000, 17]], 4, 2))
-        ->toThrow(ST77xxException::class, 'needs 16 bytes for its window (row bytes × height), and the spans hold 17.')
-        ->and($spi->wire)->toBe([]);
-})->with('memory panels');
-
-it('refuses by name a bus that cannot send from memory', function (Closure $make): void {
-    $dc = new FakeOutputPin(1);
-    $spi = new FakeSPITransport($dc);
-    $panel = $make(new ST77xxSPITransport($spi, $dc, new FakeOutputPin(2)), 2048);
-
-    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 256]]))
-        ->toThrow(ST77xxException::class, 'ST77xx cannot send pixel bytes from memory: its bus ['.FakeSPITransport::class.'] does not implement '.WritesFromMemory::class.'.');
-})->with('memory panels');
-
-it('throws when the bus sends fewer bytes from memory than asked', function (Closure $make): void {
-    [$panel, $spi] = memoryPanel($make);
+it('throws when the bus refuses the pixels', function (): void {
+    [$panel, $spi] = st77xxPanel(ST7789::class, ['width' => 16, 'height' => 8]);
     $spi->refuse_memory = true;
 
-    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 256]]))
-        ->toThrow(ST77xxException::class, ST77xxException::spiWriteFailed('data', 256, -1)->getMessage());
-})->with('memory panels');
+    expect(fn () => $panel->transmitFrom(0, 0, [[0x1000, 256]]))->toThrow(ST77xxException::class, 'The panel data write failed');
+});

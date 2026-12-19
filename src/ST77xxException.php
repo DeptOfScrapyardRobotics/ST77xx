@@ -3,27 +3,18 @@
 namespace DeptOfScrapyardRobotics\Displays\ST77xx;
 
 use GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException;
+use Throwable;
 
 class ST77xxException extends CircuitException
 {
-    public static function transportMissingProtocol(): static
+    public static function incompletePin(string $name): static
     {
-        return new static('All ST77xx Displays require an SPI capable connection.');
+        return new static("The panel needs its {$name} pin as driver, device and pin.");
     }
 
-    public static function missingDigitalPins(): static
+    public static function notConnected(string $protocol, string $driver, string|int $device): static
     {
-        return new static('All ST77xx Displays require SPI connections to enable DC and RST DigitalOutput pins.');
-    }
-
-    public static function invalidRegisterValue(string $field, int $value, int $min, int $max): static
-    {
-        return new static("Valid $field values are between $min and $max, you input $value.");
-    }
-
-    public static function spiWriteFailed(string $what, int $expected, int $written): static
-    {
-        return new static("ST77xx SPI {$what} write failed: {$written} of {$expected} bytes. Check wiring, SPI bus permissions, and that the device is powered.");
+        return new static("The panel could not get a {$protocol} connection from driver [{$driver}] on device [{$device}].");
     }
 
     public static function invalidSpiMode(int $mode): static
@@ -33,7 +24,7 @@ class ST77xxException extends CircuitException
 
     public static function invalidSpiClock(int $hz): static
     {
-        return new static("ST77xx SPI clock {$hz} Hz must be at least 1 Hz.");
+        return new static("The panel SPI clock {$hz} Hz must be at least 1 Hz.");
     }
 
     public static function wrongSpiMode(string|int $device, int $bus_mode, int $mode): static
@@ -41,43 +32,71 @@ class ST77xxException extends CircuitException
         return new static("SPI bus [{$device}] runs in mode {$bus_mode}; this panel is configured for mode {$mode}.");
     }
 
-    public static function incompletePin(string $name): static
+    public static function writeFailed(string $what): static
     {
-        return new static("ST77xx needs its {$name} pin as driver, device and pin.");
+        return new static("The panel {$what} write failed: the bus did not take it. Check the SPI device and its permissions.");
+    }
+
+    public static function busCannotSend(string $bus, Throwable $previous): static
+    {
+        return new static("The panel cannot send this on its bus [{$bus}]: {$previous->getMessage()}", previous: $previous);
+    }
+
+    public static function kernelFirmwareDepth(int $bits): static
+    {
+        return new static("The kernel's panel-mipi-dbi driver sends 16-bit color, and this panel is configured for {$bits}-bit.");
+    }
+
+    public static function firmwareHoldsNoPixels(): static
+    {
+        return new static('A firmware file holds start-up commands only; it has no place for pixel data.');
     }
 
     public static function invalidPacketSize(int $size): static
     {
-        return new static("ST77xx max_packet_size {$size} must be at least 1.");
+        return new static("The panel max_packet_size {$size} must be at least 1.");
+    }
+
+    public static function invalidColorMode(int $bits, string $chip = 'The panel'): static
+    {
+        return new static("{$chip} has no {$bits}-bit color mode over SPI.");
+    }
+
+    public static function wrongByteCount(int $expected, int $given): static
+    {
+        return new static("The panel needs {$expected} bytes for its window in this color mode, and was given {$given}.");
+    }
+
+    public static function windowOutsidePanel(int $x, int $y, int $width, int $height): static
+    {
+        return new static("The window {$width}×{$height} at ({$x}, {$y}) does not fit on the panel.");
+    }
+
+    public static function windowNotWholeUnits(int $width, int $unit, int $bits): static
+    {
+        return new static("The window width {$width} must be a multiple of {$unit} pixels in {$bits}-bit color.");
+    }
+
+    public static function wrongParameterCount(string $register, int $expected, int $given): static
+    {
+        return new static("The panel {$register} takes {$expected} bytes, and was given {$given}.");
+    }
+
+    public static function notInSteps(string $what, int $value, int $step): static
+    {
+        return new static("The panel {$what} {$value} must be a multiple of {$step}.");
+    }
+
+    /** @throws static when $value is outside $least to $most */
+    public static function ensureBetween(string $what, int $value, int $least, int $most): void
+    {
+        if ($value < $least || $value > $most) {
+            throw new static("The panel {$what} {$value} is outside {$least} to {$most}.");
+        }
     }
 
     public static function invalidProperty(string $name, string $class): static
     {
         return new static("Invalid property '{$name}' on {$class}.");
-    }
-
-    public static function notConnected(string $protocol, string $driver, string|int $device): static
-    {
-        return new static("ST77xx could not get a {$protocol} connection to [{$device}] from the '{$driver}' driver. Check circuits.<chip>.configs and that the adapter package is installed.");
-    }
-
-    public static function busCannotSendFromMemory(string $bus, string $contract): static
-    {
-        return new static("ST77xx cannot send pixel bytes from memory: its bus [{$bus}] does not implement {$contract}.");
-    }
-
-    public static function wrongByteCount(int $expected, int $given): static
-    {
-        return new static("ST77xx transmitFrom() needs {$expected} bytes for its window (row bytes × height), and the spans hold {$given}.");
-    }
-
-    public static function windowNotWholePixels(int $width, int $unit, string $format): static
-    {
-        return new static("ST77xx transmitFrom() window width {$width} is not a whole number of {$unit}-pixel column units in {$format}.");
-    }
-
-    public static function invalidColorMode(int $bits): static
-    {
-        return new static("Invalid color mode: {$bits}");
     }
 }

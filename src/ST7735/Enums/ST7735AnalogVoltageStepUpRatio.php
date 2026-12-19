@@ -12,9 +12,4 @@ enum ST7735AnalogVoltageStepUpRatio: int
     case V5_0 = 0x05;
     case V5_1 = 0x06;
     case V5_2 = 0x07;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

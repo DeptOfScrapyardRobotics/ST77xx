@@ -2,9 +2,7 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums;
 
-/**
- * Display Inversion Control (INVTR, 0xB4) — NLA[2:0] dot inversion selection.
- */
+/** How the drive polarity turns: DINV[1:0] of DIC. */
 enum ST7796InversionMode: int
 {
     case COLUMN = 0x00;

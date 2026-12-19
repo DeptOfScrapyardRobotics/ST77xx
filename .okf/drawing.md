@@ -1,90 +1,73 @@
 ---
 type: Guide
 title: Drawing frames
-description: FormatSpec, packing, transmit() windows and offsets, mode-neutral fill(), color-mode switching, piping from memory, live timings.
-tags: [drawing, formatspec, transmit, rgb565, framebuffer]
+description: layout() and packing, transmit() windows, sends from memory, piping, fill(), live timings.
+tags: [drawing, layout, transmit, rgb565, memory]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-12-02T03:49:30Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:30:00Z }
 sources:
-  - id: memory
-    resource: src/Concerns/ST77xxMemoryWrites.php
-    title: ST77xxMemoryWrites
   - id: panel
-    resource: src/ST7789/ST7789.php
-    title: ST7789::transmit() / generateFormatSpec()
+    resource: src/ST77xxPanel.php
+    title: ST77xxPanel
+  - id: mode
+    resource: src/Enums/ST77xxColorMode.php
+    title: ST77xxColorMode
   - id: api
-    resource: src/ST7789/Concerns/ST7789API.php
+    resource: src/Concerns/ST77xxAPI.php
     title: setAddressWindow()
-  - id: fill
-    resource: src/ST77xxFills.php
-    title: ST77xxFills
-  - id: native
-    resource: venusian/topside:src/Surface/NutsAndBolts/FormatSpec.php
-    title: Surface FormatSpec
-  - id: pipes
-    resource: src/Concerns/ST77xxPipes.php
-    title: ST77xxPipes
+  - id: tests
+    resource: tests/TransmitFromMemoryTest.php
+    title: memory tests
 ---
 
-# FormatSpec
+# Layout
 
-`ROW_MAJOR`, `BitDepth::from(color_mode->bitsPerPixel())`, `TOP_TO_BOTTOM`, `Endianness::MSB`.[^panel] Built in ctor; rebuilt by `setPixelFormat()`.
+`layout()` follows `color_mode`.[^mode] Rows top to bottom, pixels left to right. Whoever produces the bytes packs them; the panel converts nothing.
 
-16-bit: 2 bytes/pixel, high first (red = `F8 00`). 18-bit: 3 bytes, each channel left-aligned (`FC 00 00`). Row by row, left → right. 320×240 at 16-bit = 153 600 bytes.
+| Mode | `PanelLayout` | Bytes |
+|---|---|---|
+| `COLOR12` | `RGB444_PACKED` | 3 for 2 pixels: `RG BR GB` |
+| `COLOR16` | `RGB565_HIGH_BYTE_FIRST` | 2 |
+| `COLOR18` | `RGB666_PADDED` | 3, each channel in the top six bits |
 
-# Packing
+# Windows
 
-Whoever produces the bytes packs them per `formatSpec()`[^native]; the panel converts nothing. A window's bytes are its rows, w × h × bytes per pixel.
+`transmit(x, y, list, w, h)` and `transmitFrom(x, y, spans, w, h)` check the window is on the panel, its width a whole number of units (even at 12-bit) and the bytes exactly w × h, before anything is sent.[^panel] Then one transaction: `2A x0h x0l x1h x1l`, `2B y0h y0l y1h y1l`, `2C`, the bytes. The configured offsets are added to both addresses.[^api]
 
-# transmit()
-
-`transmit(int $origin_x, int $origin_y, array $raw_data, ?int $frame_width = null, ?int $frame_height = null)` → `setAddressWindow()` → `2C` → `data()`.[^panel]
-
-Window:[^api] `2A x0h x0l x1h x1l`, `2B y0h y0l y1h y1l`; `x0 = x + x_offset`, `x1 = x0 + w − 1`, same for y.
+`transmitFrom()` sends `[address, length]` spans; no byte passes through PHP. Spans are cut by address at `max_packet_size`.[^tests] A bus without `WritesFromMemory` → `busCannotSend()`.
 
 # Piping
 
-All three chips implement gpio/contracts `PipeablePanel` via `ST77xxPipes`.[^pipes] `openWindow(x, y, w, h)` → `setAddressWindow()` → `2C` → DC high (`beginData()`). Bytes then go on `pixelBus()->writeFrom([[address, length], …])`, read straight from memory. `pixelBus()` = the SPI transport when it implements `WritesFromMemory` (Pi spidev, `PosixSPITransport`), else `null` (FT232H). A caller drives it: one window + one `writeFrom()` per changed region.
-
-# transmitFrom()
-
-All three chips implement gpio/contracts `TransmitsFromMemory` through one trait, `ST77xxMemoryWrites`.[^memory] `transmitFrom(x, y, spans, w, h)` → refuses a width that is not a whole number of `formatSpec()->granularity()[0]` columns (`windowNotWholePixels()`, only at 12-bit) and a span total other than `formatSpec()->rowBytes(w) × h` (`wrongByteCount()`), both before any command → `setAddressWindow()` → `2C` → `transport()->dataFrom(spans)`. `dataFrom()` regroups spans into packets of at most `max_packet_size` bytes, cut by address; the SPI transport sends each with DC high as one `WritesFromMemory::writeFrom()`, checked (`spiWriteFailed`); a bus without the contract → `busCannotSendFromMemory()` naming bus class and contract. No byte read in PHP, no mode table in the chip. `transmit()`, `openWindow()` and `pixelBus()` unchanged. Pinned per chip by `TransmitFromMemoryTest`.
+`openWindow(x, y, w, h)` sends the window and `2C`, and leaves DC high. The bytes then go on `pixelBus()->writeFrom([[address, length], …])`. `pixelBus()` is null when the SPI transport cannot write from memory.
 
 # fill()
 
-`fill(int $red, int $green, int $blue)`, channels 0–255 else `invalidRegisterValue`. Unit from current `formatSpec()->bit_depth`:[^fill]
-
-| Depth | Unit | Bytes |
-|---|---|---|
-| B12 | pixel pair | `RG BR GB` nibbles; odd count padded |
-| B16 | pixel | RGB565 high, low |
-| B18 | pixel | `R&FC G&FC B&FC` |
-
-Full window, `2C`, chunks of whole units ≤ `max_packet_size`.
-
-# Mode switching
-
-`setPixelFormat()` / `color_mode` any time → COLMOD + FormatSpec rebuilt → next `fill()` / packer follows.
+`fill(r, g, b)`, channels 0–255, scaled to the mode in force. One window, one transaction.
 
 # Live reference
 
-2026-10-04, 16-bit, 10 MHz, picture checked by eye:
+2026-12-15, 16-bit, through `conjure()`:
 
-| Bench | Boot | fill() | Full frame | 64×64 region | 10 frames |
-|---|---|---|---|---|---|
-| FT232H, ST7789 240×320, 2048-byte packets | 228 ms | 280–370 ms | 182–229 ms (153 600 B) | 17 ms | 5.4 fps |
-| Pi 5 spidev0.0, ST7796 480×320, 4092-byte packets | 163 ms | 273–278 ms | 273–277 ms (307 200 B) | 8 ms | 3.7 fps |
-| Pi 5 spidev0.0, ST7796 480×320, `transmitFrom()`, DC GPIO22, RST GPIO24 (bus took every write; watched on 2026-12-01: the eight bars and the bordered block shown as sent, colors, order and place right) | 166 ms | — | 250 ms (307 200 B) | 7 ms | — |
+| Bench | Boot | `fill()` | Frame from memory | Frame from a list | 64×64 | 8×8 |
+|---|---|---|---|---|---|---|
+| FT232H, ST7789 settings, 240×240 at 30 MHz, CS/DC/RST on unwired C0–C2, so no picture | 300 ms | 36 ms | 36.5 ms (wire 30.7) | 37.9 ms | 2.9 ms | 0.28 ms |
+| Pi Zero 2 W spidev0.0, ST7789 hat, 240×240 at 32 MHz | 295 ms | 39 ms | 38 ms | 54 ms | 3.3 ms | 0.66 ms |
+| the same at 8 MHz | 309 ms | 122 ms | 125 ms | 138 ms | 9.2 ms | 0.76 ms |
+| Pi 5 spidev0.0, ST7796 settings, 480×320 at 10 MHz, nobody watching | 267 ms | 249 ms | 249 ms (wire 246) | 255 ms | 6.9 ms | 0.32 ms |
 
-Pi frame ≈ 307 200 B × 8 / 10 MHz = 246 ms: clock-bound.
+The hat's picture was photographed on 2026-12-15 in `NORMAL`: red border whole on all four sides, white F, blue field, not mirrored. It sat a quarter turn from the board's lettering. `ROTATED_270` reads upright with the K1–K4 labels, at RAM offset (80, 0), watched the same day at 32 MHz. The maker's code sends MADCTL `60` (`ROTATED_90`) and turns its pictures 180° before sending.
+
+260 ms of a boot is waits: 140 in `reset()`, 120 after `11`.
 
 # Related
 
 * [settings](/settings.md) · [controllers](/controllers.md) · [hardware smoke](/runbooks/hardware-smoke.md)
 
-[^panel]: ST7789::transmit() / generateFormatSpec()
+[^panel]: ST77xxPanel
+[^mode]: ST77xxColorMode
 [^api]: setAddressWindow()
-[^fill]: ST77xxFills
-[^native]: Surface FormatSpec
-[^memory]: ST77xxMemoryWrites
-[^pipes]: ST77xxPipes
+[^tests]: memory tests
+
+# A panel the kernel drives
+
+`ST77xxPanel::kernelFirmware($panel)` boots the chip onto `KernelFirmwareTransport`, which keeps the commands as the file `panel-mipi-dbi` loads: `MIPI DBI` padded to 15 bytes, version 1, then opcode, count, parameters. Opcode 0 is a pause of at most 255 ms. The reset is left out, because the driver pulses the line and waits 120 ms itself. 16-bit color only. The overlay's offsets, not the file, place the window.

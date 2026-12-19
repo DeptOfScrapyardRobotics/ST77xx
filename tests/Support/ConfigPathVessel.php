@@ -13,7 +13,7 @@ final class ConfigPathVessel extends ControlPanel implements FrameworkCore
 
     public function version(): string
     {
-        return '0.11.0';
+        return '0.12.0';
     }
 
     public function basePath(string $path = ''): string

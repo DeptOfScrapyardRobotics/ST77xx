@@ -77,9 +77,4 @@ enum ST7789VCOMVoltage: int
     {
         return round(0.1 + 0.025 * $this->value, 3);
     }
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

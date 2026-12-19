@@ -5,24 +5,24 @@
 
 Drive ST7735, ST7789 and ST7796 color TFT displays from PHP over SPI, using the ScrapyardIO GPIO framework.
 
-`dept-of-scrapyard-robotics/st77xx` boots each controller with its datasheet init sequence and writes frames into its RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `formatSpec()` describes, as a list or piped from memory. Orientation, color mode, inversion and every power, gamma and timing register are typed settings.
+`dept-of-scrapyard-robotics/st77xx` boots each controller with its datasheet init sequence and writes frames into its RAM, whole or a window at a time. Describe the wiring in a config file, ask the circuit catalog for the panel, and send it bytes packed the way its `layout()` says, as a list or straight from memory. Orientation, color mode, inversion and every power, gamma and timing register are typed settings.
 
 ```
-ext-posi / ext-ftdi            1:1 system and libftdi calls
-  → microscrap/*               libgpiod, spidev, libmpsse in PHP
-    → microscrap/scrapyard-*   adapters: the `native` and `usb` drivers
-      → scrapyard-io/framework protocol managers, transports, the circuit catalog
-        → dept-of-scrapyard-robotics/st77xx   ← this package
+ext-chardev, ext-gpiod / ext-ftdi      1:1 kernel, libgpiod and libftdi calls
+  → microscrap/scrapyard-linux | -ftdi   the `native` and `ftdi` drivers
+    → scrapyard-io/framework             protocol managers, transactions, the circuit catalog
+      → dept-of-scrapyard-robotics/st77xx   ← this package
 ```
 
 ## Requirements
 
-- PHP 8.4 or newer
-- A Venusian 0.11 application with the `scrapyard-io/framework` 0.11.1 components (`gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
-- `venusian-surface/contracts` and `venusian-surface/nuts-and-bolts` 0.11, for the `FormatSpec` each panel states its bytes in
+- PHP 8.4, 8.5 or 8.6, thread-safe or not (8.4.27 or 8.5.12 at least, the framework's floor)
+- A Venusian 0.12 application with the `scrapyard-io/framework` 0.12 components (`gpio/spi`, `gpio/digital`, `gpio/integrated-circuits`)
 - An adapter for your hardware:
-  - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board: `spidev` and `libgpiod`, needs `ext-posi`
-  - `microscrap/scrapyard-usb` (driver `usb`) for FTDI MPSSE boards such as the FT232H, needs `ext-ftdi`
+  - `microscrap/scrapyard-linux` (driver `native`) for a Raspberry Pi or other Linux board
+  - `microscrap/scrapyard-ftdi` (driver `ftdi`) for FTDI boards such as the FT232H
+
+No graphics package is needed.
 
 ## Installation
 
@@ -52,10 +52,9 @@ return [
             'device' => 0,
             'chip_select' => 0,
             'speed' => 10_000_000,
-            'width' => 480,
-            'height' => 320,
             'dc' => ['driver' => 'native', 'device' => 0, 'pin' => 22],
             'rst' => ['driver' => 'native', 'device' => 0, 'pin' => 24],
+            'panel' => ['width' => 480, 'height' => 320],
         ],
     ],
 ];
@@ -66,12 +65,12 @@ $panel = app('circuit')->conjure('st7796');   // connected, reset and booted
 
 $panel->fill(0, 0, 255);                       // solid blue
 
-// row-major, 16-bit, high byte first: a magenta 64×64 block in the middle
+// 16-bit, high byte first: a magenta 64×64 block in the middle
 $magenta = array_merge(...array_fill(0, 64 * 64, [0xF8, 0x1F]));
 $panel->transmit(208, 128, $magenta, 64, 64);
 ```
 
-On a Raspberry Pi 5 at 10 MHz the panel boots in about 160 ms and takes a full 480×320 frame (307,200 bytes) in about 275 ms; 10 MHz alone needs 246 ms for those bytes.
+On a Raspberry Pi 5 at 10 MHz the panel boots in about 270 ms and takes a full 480×320 frame (307,200 bytes) in about 250 ms; 246 ms of that is the wire.
 
 ## Connecting
 
@@ -83,18 +82,15 @@ A 240×320 ST7789 on an FT232H, chip select on GPIO0 (D4), DC on GPIO1 (D5), RST
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\ST7789;
 
 $panel = ST7789::spi(
-    'usb', 'ft232h',
-    dc: ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 1],
-    rst: ['driver' => 'usb', 'device' => 'ft232h', 'pin' => 2],
+    'ftdi', 'ft232h',
+    dc: ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 1],
+    rst: ['driver' => 'ftdi', 'device' => 'ft232h', 'pin' => 2],
     chip_select: 0,
-    width: 240,
-    height: 320,
+    panel: ['width' => 240, 'height' => 320],
 );
 ```
 
-A bus or pin device that isn't connected yet is connected by the factory. One your app already connected is shared as it is, so the panel can sit on a bus with other chips. The factory opens an unconnected bus in `mode` (0 by default) and refuses a bus your app already opened in a different mode. It sets this chip select's clock to `speed`, 10 MHz by default, whatever the bus runs at; without that, the FT232H adapter would run at its 400 kHz default. DC and RST are opened after the bus, so on an FT232H they ride the same USB context as its SPI engine. The FT232H's `chip_select` numbers are its GPIO pins: 0–3 are D4–D7, 4–11 are C0–C7.
-
-On the FT232H at 10 MHz the ST7789 boots in about 230 ms and takes a full 240×320 frame in about 185 ms.
+A bus or pin device that isn't connected yet is connected by the factory. One your app already connected is shared as it is, so the panel can sit on a bus with other chips. The factory opens an unconnected bus in `mode` (0 by default) and refuses a bus your app already opened in a different mode. It sets this chip select's clock to `speed`, 10 MHz by default, whatever the bus runs at. DC and RST are opened after the bus, so on an FT232H they ride the same USB context as its SPI engine. The FT232H's `chip_select` numbers are its GPIO pins: 0–3 are D4–D7, 4–11 are C0–C7.
 
 ### Building the transport yourself
 
@@ -109,140 +105,171 @@ $pins = app('gpio.digital')->driver('native')->connectTo(0)->register();
 $panel = new ST7796(new ST77xxSPITransport($spi, $pins->output(0, 22), $pins->output(0, 24)), new ST7796Configuration, boot_now: true);
 ```
 
-## Configuration objects
+## Panel configuration
 
-Each controller has its own configuration class. Every argument is optional, and the defaults reproduce the common init sequence for that controller.
+A config entry's `panel` array, or the chip's configuration class (`new ST7789Configuration(...)`), sets the geometry and the values the boot sequence writes. Every key is optional; the defaults send the init sequence the chip's vendors publish. An unknown key throws, naming it.
 
 Shared by all three:
 
-| Argument | Meaning |
+| Key | Meaning |
 |---|---|
-| `width`, `height` | panel size in the orientation `mad_ctrl` sets |
-| `max_packet_size` | largest data write, in bytes |
-| `x_offset`, `y_offset` | where the visible area starts in controller memory, in that orientation |
-| `mad_ctrl` | orientation and color order (MADCTL) |
-| `color_mode` | 12-, 16- or 18-bit pixels; defaults to 16-bit RGB565 |
+| `width`, `height` | panel size, as `orientation` shows it |
+| `x_offset`, `y_offset` | where the glass starts in controller memory, in that orientation |
+| `orientation` | `ST77xxOrientation` |
+| `bgr` | the glass has its blue and red filters swapped |
+| `refresh_bottom_to_top`, `refresh_right_to_left` | the order the glass is refreshed in; the picture does not move |
+| `color_mode` | `ST77xxColorMode`: `COLOR12`, `COLOR16` (the default) or `COLOR18` |
 | `invert_display` | display inversion at boot |
-| `gamma_positive`, `gamma_negative` | gamma tables |
+| `max_packet_size` | largest data write, in bytes |
+| `gamma_positive`, `gamma_negative` | `ST77xxGamma`, or `ST7735Gamma` on the ST7735 |
 
-| Controller | Defaults | Controller-specific arguments |
+| Chip | Defaults | Its own registers |
 |---|---|---|
-| `ST7735Configuration` | 128×128, 2048-byte packets, MADCTL `0xC8`, inversion off | `nfc`, `ifc`, `pfc` (frame rate), `inversion_control`, `power_control_1` to `power_control_5`, `v_com_ctrl` |
-| `ST7789Configuration` | 240×240, 2048-byte packets, MADCTL `0x00`, inversion on | `porch_ctrl`, `gate_ctrl`, `v_com_ctrl`, `lcm_ctrl`, `vdv_vrh_enable`, `vrh`, `vdv`, `frame_rate_ctrl`, `power_control_1` |
-| `ST7796Configuration` | 480×320, 4092-byte packets, MADCTL `0x28`, inversion off | `inversion_ctrl`, `display_fn_ctrl`, `output_adjust`, `power_control_2`, `power_control_3`, `v_com_ctrl` |
+| ST7735 | 128×128, `ROTATED_180`, `bgr`, not inverted | `frame_rate`, `idle_frame_rate`, `partial_frame_rate`, `inversion_control`, `analog_supply`, `gate_supply`, `amplifiers`, `idle_amplifiers`, `partial_amplifiers`, `v_com` |
+| ST7789 | 240×240, `NORMAL`, inverted | `porches`, `gate_voltages`, `v_com`, `lcm_control`, `gamma_voltage`, `frame_rate`, `analog_supply` |
+| ST7796 | 480×320, `TRANSPOSED`, `bgr`, not inverted | `inversion_control`, `display_function`, `output_timing`, `gamma_voltage`, `driver_currents`, `v_com` |
 
-Each register argument is a breakout object from that controller's `Breakouts` namespace, such as `ST7789MADControl` or `ST7735PowerControl1`. The `spi()` factory and the config files take `width`, `height`, `mad_ctrl` (as named flags), `x_offset`, `y_offset` and `invert_display`; leave any of them `null` for the controller's default.
+Each register is an object from that chip's `Breakouts` namespace, with fields named for what they do. `fromByte()` or `fromBytes()` reads one from the numbers in a vendor's init code:
+
+```php
+new ST7789Configuration(
+    v_com: ST7789VCOM::fromByte(0x2B),
+    frame_rate: new ST7789FrameRate(line_period: 15),   // ->hertz() says 59
+    gamma_positive: ST77xxGamma::fromBytes([0xD0, 0x08, 0x11, 0x08, 0x0C, 0x15, 0x39, 0x33, 0x50, 0x36, 0x13, 0x14, 0x29, 0x2D]),
+);
+```
+
+The ST7796 ignores writes to its own registers until they are unlocked. Its setters do that, and `unlocked()` groups several under one unlock.
 
 ### Orientation
 
-`mad_ctrl` sets the scan direction: `pixel_direction_vertical` (MV) exchanges rows and columns, `right_left_column_addresses` (MX) and `bottom_top_row_addresses` (MY) mirror them, and `bgr_order_mode` switches RGB to BGR. Give the size and offsets for the orientation you configure:
+`ST77xxOrientation` is the eight ways the picture can sit: `NORMAL`, `ROTATED_90`, `ROTATED_180`, `ROTATED_270`, `MIRRORED_LEFT_RIGHT`, `MIRRORED_TOP_BOTTOM`, `TRANSPOSED` and `TRANSPOSED_180`. `NORMAL` is the chip's own order after reset; which one reads upright depends on how the glass sits on its board.
 
 ```php
-// 240×320 panel, portrait
-new ST7789Configuration(width: 240, height: 320);
-
-// same panel, landscape
-new ST7789Configuration(width: 320, height: 240, mad_ctrl: new ST7789MADControl(right_left_column_addresses: true, pixel_direction_vertical: true));
-```
-
-When you change `mad_ctrl` on a running panel, the width, height and offsets move with it, so `width()`, `height()` and every window match what the panel now shows. A quarter turn toggles MV and MX together:
-
-```php
-$m = $panel->mad_ctrl;
-
-$panel->mad_ctrl = new ST7789MADControl(
-    bottom_top_row_addresses: $m->bottom_top_row_addresses,
-    right_left_column_addresses: ! $m->right_left_column_addresses,
-    pixel_direction_vertical: ! $m->pixel_direction_vertical,
-    bgr_order_mode: $m->bgr_order_mode,
-);
+$panel->orientation = ST77xxOrientation::ROTATED_90;
 
 $panel->width();   // 320 on a 240×320 panel
 ```
+
+Width, height and offsets turn with the picture, so every window matches what the panel now shows. Send the frame again after a turn.
 
 ### Offsets
 
 Some panels show only part of the controller's memory. A 135×240 ST7789 sits 52 columns and 40 rows in:
 
 ```php
-new ST7789Configuration(width: 135, height: 240, x_offset: 52, y_offset: 40, mad_ctrl: new ST7789MADControl(bottom_top_row_addresses: true, right_left_column_addresses: true));
+new ST7789Configuration(width: 135, height: 240, x_offset: 52, y_offset: 40, orientation: ST77xxOrientation::ROTATED_180);
 ```
 
-The offsets are added to every window the panel opens. Rotating that panel moves them with the rest: a quarter turn puts the window at (40, 52), a half turn at (53, 40). A panel that fills its controller's memory, such as a 240×320 ST7789 or a 480×320 ST7796, keeps zero offsets in every orientation.
+The offsets are added to every window. Turning that panel to `ROTATED_270` puts its window at (40, 53), and to `NORMAL` at (53, 40). A panel that fills its controller's memory, such as a 240×320 ST7789, keeps zero offsets in every orientation.
 
 ## Drawing
 
-The panel does not keep pixels. You send it bytes already packed the way `formatSpec()` describes: rows top to bottom, pixels left to right, and in 16-bit mode each pixel two bytes, high byte first. A 320×240 frame is 153,600 bytes.
+`layout()` says how the bytes are packed, and changes with `color_mode`. Rows run top to bottom and pixels left to right:
 
-`transmit($x, $y, $bytes, $width, $height)` opens a window over that rectangle, starts a memory write, and streams the bytes. Width and height default to the whole panel. To redraw part of the screen, send only that window:
+| Mode | `layout()` | Packing |
+|---|---|---|
+| 12-bit | `PanelLayout::RGB444_PACKED` | two pixels in three bytes; not on the ST7796 |
+| 16-bit | `PanelLayout::RGB565_HIGH_BYTE_FIRST` | two bytes a pixel |
+| 18-bit | `PanelLayout::RGB666_PADDED` | three bytes a pixel, each channel in the top six bits |
+
+`transmit($x, $y, $bytes, $width, $height)` writes those bytes into the rectangle at `($x, $y)`. Width and height default to the whole panel. The window must fit on the panel and the bytes must fill it exactly, with an even width in 12-bit color; anything else is refused before a byte goes out. To redraw part of the screen, send only that window:
 
 ```php
 $panel->transmit(208, 128, $magenta, 64, 64);   // 64 × 64 pixels × 2 bytes
 ```
 
-`fill($red, $green, $blue)` paints the whole panel one color without building a frame. Channels are 0 to 255, and the fill packs them for the color mode the panel is in right now:
+The window and its bytes go out as one transaction, in packets of `max_packet_size` bytes.
 
-| Mode | Bytes per pixel | Packing |
+`fill($red, $green, $blue)` paints the whole panel one color. Channels are 0 to 255, scaled to the color mode in force.
+
+Measured in 16-bit color:
+
+| | FT232H at 30 MHz, 240×240 | Pi 5 at 10 MHz, 480×320 |
 |---|---|---|
-| 12-bit | 1.5 | RGB444, two pixels per three bytes |
-| 16-bit | 2 | RGB565, high byte first |
-| 18-bit | 3 | RGB666, each channel in the top six bits of its byte |
+| Boot | 300 ms | 267 ms |
+| `fill()` | 36 ms | 249 ms |
+| Full frame, from memory | 37 ms | 249 ms |
+| 64×64 window | 2.9 ms | 6.9 ms |
 
-Measured at 10 MHz, 16-bit, with the picture checked on the panel:
+About 260 ms of a boot is the waits the chip needs after a reset and after waking.
 
-| | FT232H, ST7789 240×320 | Pi 5 spidev, ST7796 480×320 |
-|---|---|---|
-| Boot | 228 ms | 163 ms |
-| `fill()` | 280–370 ms | 273–278 ms |
-| Full frame | 182–229 ms | 273–277 ms |
-| 64×64 window | 17 ms | 8 ms |
+### From memory
 
-### Piping from memory
-
-All three chips are `PipeablePanel`s (gpio/contracts), so pixel bytes can reach the panel without passing through PHP. `openWindow($x, $y, $width, $height)` sends the column and row window and the memory write command, then raises DC. The window's bytes then go out on `pixelBus()`, a bus that reads them straight from memory:
-
-```php
-$panel->openWindow(0, 0, $panel->width(), $panel->height());
-$panel->pixelBus()->writeFrom([[$address, $panel->width() * $panel->height() * 2]]);   // $address holds the frame, packed per formatSpec()
-```
-
-`pixelBus()` is `null` unless the SPI connection can write from memory. Today that is the Pi's spidev (`PosixSPITransport` in microscrap/scrapyard-linux); FT232H connections answer `null`. The memory must stay valid until `writeFrom()` returns.
-
-### Transmitting from memory
-
-All three chips are also `TransmitsFromMemory` panels. `transmitFrom($x, $y, $spans, $width, $height)` takes the same bytes as `transmit()`, already in memory in this process, as `[address, length]` spans: it opens the window, sends the memory write command, and has the panel's transport send the spans with DC high, in packets of `max_packet_size` bytes cut by address. No PHP string or array holds the bytes, and the chip checks every packet's result.
-
-The spans must hold exactly the window's bytes in the current color mode: `formatSpec()->rowBytes($width) × $height`, which is 2 bytes a pixel at 16-bit, 3 at 18-bit, and 3 bytes for every 2 pixels at 12-bit. At 12-bit the width must be even. A wrong total is refused with `wrongByteCount()`, an odd 12-bit width with `windowNotWholePixels()`, both before a command goes out. A bus that cannot write from memory is refused with `busCannotSendFromMemory()`. The memory must stay valid until the call returns.
+`transmitFrom($x, $y, $spans, $width, $height)` takes the same bytes as `transmit()`, already in memory in this process, as `[address, length]` spans. No PHP string or array holds them. Both adapters can send from memory; a bus that can't is refused with `busCannotSend()` before anything goes out. The memory must stay valid until the call returns.
 
 ```php
 // $address holds a 480×320 frame at 16-bit: 307,200 bytes
 $panel->transmitFrom(0, 0, [[$address, 480 * 320 * 2]]);
 ```
 
-## Settings
+### Piping
+
+`openWindow($x, $y, $width, $height)` sets the window, starts the memory write and leaves DC high. The window's bytes then go out on `pixelBus()`, the SPI connection itself:
 
 ```php
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Enums\ST7789ColorMode;
+$panel->openWindow(0, 0, 480, 320);
+$panel->pixelBus()->writeFrom([[$address, 480 * 320 * 2]]);
+```
+
+`pixelBus()` is `null` when the connection can't send from memory.
+
+## A panel the Linux kernel drives
+
+Linux's `panel-mipi-dbi` driver can own the panel instead, which gives it a DRM connector and a `/dev/fbN`. It loads the panel's start-up commands from a file, and `kernelFirmware()` writes that file from the same boot sequence this package sends. Nothing is opened or sent.
+
+```php
+file_put_contents('panel.bin', ST7789::kernelFirmware([
+    'width' => 240,
+    'height' => 240,
+    'x_offset' => 80,
+    'orientation' => ST77xxOrientation::ROTATED_270,
+]));
+```
+
+Install it as `/lib/firmware/panel.bin`, and name the panel's pins, size and offsets in `/boot/firmware/config.txt`:
+
+```ini
+dtoverlay=mipi-dbi-spi,spi0-0,speed=32000000,write-only
+dtparam=width=240,height=240,x-offset=80
+dtparam=reset-gpio=27,dc-gpio=25,backlight-gpio=24
+```
+
+- The kernel driver owns the bus then: this package cannot drive the panel until those lines are gone and the machine has rebooted.
+- The file carries no window, so the overlay's `x-offset` and `y-offset` must match the panel's.
+- The kernel sends 16-bit color. Another `color_mode` is refused.
+
+## Settings
+
+Every setting that can change on a running panel is a property under its configuration key. Reading it returns what the driver last wrote, and assigning it writes the chip and then the configuration:
+
+```php
+use DeptOfScrapyardRobotics\Displays\ST77xx\Enums\ST77xxColorMode;
 
 $panel->display_on = false;             // blank; RAM keeps the picture
 $panel->display_on = true;
 $panel->sleep_mode_on = true;           // low power
 $panel->sleep_mode_on = false;          // waits 120 ms
 $panel->invert_display = false;
-$panel->color_mode = ST7789ColorMode::COLOR18;
+$panel->color_mode = ST77xxColorMode::COLOR18;
 ```
 
-Any configuration key reads as a property: `$panel->width`, `$panel->x_offset`, `$panel->gamma_positive` and so on. Every register argument listed under [Configuration objects](#configuration-objects) can also be written as a property, and the panel sends it straight away. Size, offsets and packet size are read-only; size and offsets follow `mad_ctrl`. The driver never reads the controller, so reads return what the configuration holds.
+That covers `display_on`, `sleep_mode_on`, `invert_display`, `orientation`, `mad_ctrl`, `color_mode`, both gamma curves and each chip's own registers. The setter methods behind them, such as `setDisplay()` and `setPixelFormat()` (which also takes 12, 16 or 18), are public too.
 
-Changing `color_mode` also rebuilds the `FormatSpec`, so take it again before packing the next frame. `fill()` and the `FormatSpec` always follow the mode in force.
+Everything inside `batch()` goes out as one transaction:
 
-The same settings are available as methods, such as `setDisplay()`, `setSleepMode()`, `setDisplayInversion()`, `setPixelFormat()` (which also takes 12, 16 or 18), `setMADControl()` and `setAddressWindow()`, plus one setter per register breakout.
+```php
+$panel->transport()->batch(function () use ($panel) {
+    $panel->invert_display = true;
+    $panel->orientation = ST77xxOrientation::ROTATED_180;
+});
+```
 
 ## Errors
 
 Everything throws `ST77xxException`, which descends from `GeneralPurposeIO\Contracts\IntegratedCircuits\CircuitException`.
 
-Every SPI write is checked: a write the bus refuses or cuts short throws `spiWriteFailed`. SPI has no acknowledge, so a missing panel can't be detected from the bus.
+Every transaction is checked. A part the bus refuses throws `writeFailed`, naming it. SPI has no acknowledge, so a missing panel can't be detected from the bus.
 
 | Factory | When |
 |---|---|
@@ -251,11 +278,14 @@ Every SPI write is checked: a write the bus refuses or cuts short throws `spiWri
 | `invalidSpiClock` | `speed` below 1 Hz |
 | `wrongSpiMode` | the bus is already open in a different mode than configured |
 | `incompletePin` | a `dc` or `rst` config is missing `driver`, `device` or `pin` |
-| `spiWriteFailed` | the bus wrote fewer bytes than asked |
+| `writeFailed` | the bus did not take a part of what was sent |
+| `busCannotSend` | the bus cannot perform it at all, such as a send from memory; nothing was sent |
+| `windowOutsidePanel`, `windowNotWholeUnits`, `wrongByteCount` | a window is off the panel or ends inside a byte, or its bytes don't fill it |
 | `invalidPacketSize` | `max_packet_size` below 1 |
-| `invalidRegisterValue` | a register value or fill channel out of range |
-| `invalidColorMode` | a color mode other than 12, 16 or 18 bits |
-| `invalidProperty` | an unknown property or configuration key, or a write to a read-only one |
+| `invalidColorMode` | a color depth the chip doesn't take |
+| `invalidProperty` | an unknown property, configuration key or `panel` key |
+
+A number outside its register's range throws, naming the setting and the range.
 
 ## Closing
 
@@ -273,31 +303,33 @@ $panel->close();
 |---|---|---|
 | `default_config` | `'spi'` | which entry under `configs` `conjure()` uses |
 | `configs.<name>.protocol` | the entry's name | `spi`, so an app can keep `left` and `right` panels |
-| `configs.spi.driver` | `'none'` | SPI adapter: `native` or `usb` |
+| `configs.spi.driver` | `'none'` | SPI adapter: `native` or `ftdi` |
 | `configs.spi.device` | `''` | SPI bus number, or `ft232h` |
 | `configs.spi.chip_select` | `0` | chip select |
 | `configs.spi.mode` | `0` | SPI mode |
 | `configs.spi.speed` | `10_000_000` | this chip select's clock in Hz |
-| `configs.spi.width` / `height` | `null` | panel size; null keeps the controller's default |
-| `configs.spi.mad_ctrl` | `[]` | named MADControl flags |
-| `configs.spi.x_offset` / `y_offset` | `null` | memory offsets |
-| `configs.spi.invert_display` | `null` | inversion at boot |
 | `configs.spi.dc` / `rst` | pins 0 / 1 | `driver`, `device`, `pin` for each line |
+| `configs.*.panel` | the chip's size | the configuration class's arguments by name |
 | `configs.*.boot_now` | `true` | boot during `conjure()` |
 
-## Upgrading from 0.8
+## Upgrading from 0.11.0
 
-| 0.8 | 0.10 |
+| 0.11.0 | 0.12 |
 |---|---|
-| `scrapyard-io/framework` 0.8 components, `surface/contracts` | the 0.10 components, `venusian-surface/contracts` (0.11: also `venusian-surface/nuts-and-bolts`) |
-| `Circuit::conjure()`, `SPI::driver(...)`, `DigitalIO::driver(...)` | `app('circuit')->conjure()`, `{Chip}::spi()`, `app('gpio.spi')->driver(...)` |
-| panels implemented Surface's `FormatSpecification` | Surface 0.10 has no such interface; `formatSpec()` is unchanged |
-| `speed: null` ran the FT232H at 400 kHz | `speed` defaults to 10 MHz and is applied to the chip select |
-| a bus open in another mode was used as it was | refused with `wrongSpiMode` |
-| failed writes were ignored | failed writes throw `spiWriteFailed` |
-| gamma and ST7796 output-adjust bytes were masked to fit | out-of-range bytes throw `invalidRegisterValue` |
-| changing `mad_ctrl` left width, height and offsets as they were | they move to the new orientation |
-| offsets and inversion only through a configuration object | also `x_offset`, `y_offset`, `invert_display` in config and `spi()` |
+| `formatSpec()`, the `venusian-surface/*` requirements | `layout()`, which returns a `PanelLayout` |
+| config keys `width`, `height`, `x_offset`, `y_offset`, `invert_display` | the same keys inside `panel` |
+| config key `mad_ctrl` with named flags | `orientation` and `bgr` inside `panel` |
+| `ST7735MADControl`, `ST7789MADControl`, `ST7796MADControl` | `ST77xxMADControl`, which holds an `ST77xxOrientation` |
+| one `ColorMode` enum per chip | `ST77xxColorMode`; the ST7796 refuses `COLOR12`, which its datasheet doesn't list for SPI |
+| `nfc`, `ifc`, `pfc` | `frame_rate`, `idle_frame_rate`, `partial_frame_rate` |
+| ST7735 `power_control_1` / `_2` / `_3` / `_4` / `_5` | `analog_supply`, `gate_supply`, `amplifiers`, `idle_amplifiers`, `partial_amplifiers` |
+| `porch_ctrl`, `gate_ctrl`, `lcm_ctrl`, `frame_rate_ctrl`, ST7789 `power_control_1` | `porches`, `gate_voltages`, `lcm_control`, `frame_rate`, `analog_supply` |
+| `vdv_vrh_enable`, `vrh`, `vdv` | `gamma_voltage` |
+| `inversion_ctrl`, `display_fn_ctrl`, `output_adjust`, ST7796 `power_control_2` / `_3` | `inversion_control`, `display_function`, `output_timing`, `gamma_voltage`, `driver_currents` |
+| `v_com_ctrl` | `v_com` |
+| `transmit()` sent a list of any length | the list must fill its window |
+| `$panel->width` and other fixed keys as properties | `width()`, `height()`, `config()->get()` |
+| driver `usb` | driver `ftdi` |
 
 ## Testing
 
@@ -306,7 +338,7 @@ composer install
 vendor/bin/pest
 ```
 
-The suite runs against recording fake buses and pins, so it needs no hardware. The panels were also checked on hardware for this release, with someone watching: a 480×320 ST7796 on a Raspberry Pi 5's SPI and a 240×320 ST7789 on an FT232H's SPI. Both showed the right solid colors, a test pattern, a window write, a quarter turn and back, inversion and display off and on.
+The suite runs against recording fake buses and pins, so it needs no hardware.
 
 ## Security
 

@@ -2,49 +2,21 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7789;
 
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Concerns\ST7789Bootstrap;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Enums\ST7789ColorMode;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Breakouts\ST77xxGamma;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Enums\ST77xxColorMode;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789AnalogSupply;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789FrameRate;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789GammaVoltage;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789GateVoltages;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789LCMControl;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789Porches;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789VCOM;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Enums\ST7789OpCode;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ConjuresOverSPI;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxOrientation;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxPipes;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts\ST7789MADControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxFills;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use GeneralPurposeIO\IntegratedCircuits\Bootable;
-use Surface\Contracts\NutsAndBolts\BitDepth;
-use Surface\Contracts\NutsAndBolts\Endianness;
-use Surface\NutsAndBolts\FormatSpec;
-use Surface\Contracts\NutsAndBolts\StatesFormat;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\PipeablePanel;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxMemoryWrites;
-use Surface\Contracts\NutsAndBolts\PixelFormat;
-use Surface\Contracts\NutsAndBolts\ScanDirection;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxPanel;
 
-class ST7789 extends Bootable implements DisplayPanel, PipeablePanel, Switchable, StatesFormat, TransmitsFromMemory
+/** A color TFT of up to 240×320 pixels. */
+class ST7789 extends ST77xxPanel
 {
-    use ST7789Bootstrap;
-    use ST77xxFills;
-    use ConjuresOverSPI;
-    use ST77xxOrientation;
-    use ST77xxPipes;
-    use ST77xxMemoryWrites;
-
-    protected FormatSpec $format_spec;
-
-    public function __construct(
-        protected readonly ST77xxDataTransport $transport,
-        protected ST7789Configuration $props,
-        bool $boot_now = false,
-    ) {
-        $this->format_spec = $this->generateFormatSpec();
-
-        parent::__construct($boot_now);
-    }
-
     protected static function configurationClass(): string
     {
         return ST7789Configuration::class;
@@ -55,70 +27,110 @@ class ST7789 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
         return [240, 320];
     }
 
-    protected static function madControlClass(): string
+    /** Bits 6-4 are the RGB interface's depth, which has no 12-bit code and no effect over SPI. */
+    protected static function pixelFormatByte(ST77xxColorMode $mode): int
     {
-        return ST7789MADControl::class;
+        return ($mode === ST77xxColorMode::COLOR18 ? 0x60 : 0x50) | $mode->value;
     }
 
-    public function width(): int
+    protected static function settings(): array
     {
-        return $this->props->get('width');
+        return [
+            ...parent::settings(),
+            'porches' => 'setPorches',
+            'gate_voltages' => 'setGateVoltages',
+            'v_com' => 'setVCOM',
+            'lcm_control' => 'setLCMControl',
+            'gamma_voltage' => 'setGammaVoltage',
+            'frame_rate' => 'setFrameRate',
+            'analog_supply' => 'setAnalogSupply',
+            'gamma_positive' => 'setGammaPositive',
+            'gamma_negative' => 'setGammaNegative',
+        ];
     }
 
-    public function height(): int
+    public function setPorches(ST7789Porches $porches): void
     {
-        return $this->props->get('height');
+        $this->sendCommand(ST7789OpCode::PORCH_CONTROL, $porches->toBytes());
+        $this->config()->set('porches', $porches);
     }
 
-    public function transmit(int $origin_x, int $origin_y, array $raw_data, ?int $frame_width = null, ?int $frame_height = null): void
+    public function setGateVoltages(ST7789GateVoltages $voltages): void
     {
-        $this->setAddressWindow(
-            $origin_x,
-            $origin_y,
-            $frame_width ?? $this->width(),
-            $frame_height ?? $this->height()
-        );
-
-        $this->transport()->command(ST7789OpCode::WRITE_MEMORY_START->value);
-        $this->transport()->data($raw_data);
+        $this->sendCommand(ST7789OpCode::GATE_CONTROL, [$voltages->toByte()]);
+        $this->config()->set('gate_voltages', $voltages);
     }
 
-    public function transport(): ST77xxDataTransport
+    public function setVCOM(ST7789VCOM $v_com): void
     {
-        return $this->transport;
+        $this->sendCommand(ST7789OpCode::VCOM_SETTING, [$v_com->toByte()]);
+        $this->config()->set('v_com', $v_com);
     }
 
-    /** Release DC and RST on SPI; the bus connection belongs to its driver and stays open. */
-    public function close(): void
+    public function setLCMControl(ST7789LCMControl $control): void
     {
-        $this->transport->close();
+        $this->sendCommand(ST7789OpCode::LCM_CONTROL, [$control->toByte()]);
+        $this->config()->set('lcm_control', $control);
     }
 
-    public function config(): ST7789Configuration
+    public function setGammaVoltage(ST7789GammaVoltage $voltage): void
     {
-        return $this->props;
+        $this->transport()->batch(function () use ($voltage): void {
+            $this->sendCommand(ST7789OpCode::VDV_VRH_COMMAND_ENABLE, [(int) $voltage->from_commands, 0xFF]);
+            $this->sendCommand(ST7789OpCode::VRH_SET, [$voltage->amplitude]);
+            $this->sendCommand(ST7789OpCode::VDV_SET, [$voltage->offset]);
+        });
+
+        $this->config()->set('gamma_voltage', $voltage);
     }
 
-    /** How the panel wants its bytes packed: row-major, big-endian, at the color mode's depth. */
-    public function formatSpec(): FormatSpec
+    public function setFrameRate(ST7789FrameRate $rate): void
     {
-        return $this->format_spec;
+        $this->sendCommand(ST7789OpCode::FRAME_RATE_CONTROL_NORMAL, [$rate->toByte()]);
+        $this->config()->set('frame_rate', $rate);
     }
 
-    public function setFormatSpec(FormatSpec $format_spec): void
+    public function setAnalogSupply(ST7789AnalogSupply $supply): void
     {
-        $this->format_spec = $format_spec;
+        $this->sendCommand(ST7789OpCode::POWER_CONTROL_1, $supply->toBytes());
+        $this->config()->set('analog_supply', $supply);
     }
 
-    public function generateFormatSpec(): FormatSpec
+    public function setGammaPositive(ST77xxGamma $gamma): void
     {
-        /** @var ST7789ColorMode $color_mode */
-        $color_mode = $this->config()->get('color_mode');
-        return new FormatSpec(
-            PixelFormat::ROW_MAJOR,
-            BitDepth::from($color_mode->bitsPerPixel()),
-            ScanDirection::TOP_TO_BOTTOM,
-            endianness: Endianness::MSB,
-        );
+        $this->sendCommand(ST7789OpCode::GAMMA_CORRECTION_POSITIVE, $gamma->toBytes());
+        $this->config()->set('gamma_positive', $gamma);
+    }
+
+    public function setGammaNegative(ST77xxGamma $gamma): void
+    {
+        $this->sendCommand(ST7789OpCode::GAMMA_CORRECTION_NEGATIVE, $gamma->toBytes());
+        $this->config()->set('gamma_negative', $gamma);
+    }
+
+    /** The reset and the whole init sequence as one transaction. */
+    protected function _boot(): void
+    {
+        $config = $this->config();
+
+        $this->transport()->batch(function () use ($config): void {
+            $this->transport()->reset();
+            $this->displayOff();
+            $this->sleepModeOff();
+            $this->setMADControl($config->get('mad_ctrl'));
+            $this->setPixelFormat($config->get('color_mode'));
+            $this->setPorches($config->get('porches'));
+            $this->setGateVoltages($config->get('gate_voltages'));
+            $this->setVCOM($config->get('v_com'));
+            $this->setLCMControl($config->get('lcm_control'));
+            $this->setGammaVoltage($config->get('gamma_voltage'));
+            $this->setFrameRate($config->get('frame_rate'));
+            $this->setAnalogSupply($config->get('analog_supply'));
+            $this->setGammaPositive($config->get('gamma_positive'));
+            $this->setGammaNegative($config->get('gamma_negative'));
+            $this->setDisplayInversion($config->get('invert_display'));
+            $this->setNormalDisplayMode(true);
+            $this->displayOn();
+        });
     }
 }

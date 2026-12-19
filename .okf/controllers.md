@@ -1,52 +1,83 @@
 ---
 type: Reference
-title: Controllers — boot and configuration
-description: Per-controller boot sequences as sent, configuration fields and defaults for ST7735, ST7789 and ST7796.
-tags: [st7735, st7789, st7796, boot, configuration]
+title: Controllers: boot and registers
+description: Boot sequence as sent, defaults and register breakouts of the ST7735, ST7789 and ST7796.
+tags: [st7735, st7789, st7796, boot, configuration, registers]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:30:00Z }
 sources:
-  - id: st7735-boot
-    resource: src/ST7735/Concerns/ST7735Bootstrap.php
-    title: ST7735Bootstrap
-  - id: st7789-boot
-    resource: src/ST7789/Concerns/ST7789Bootstrap.php
-    title: ST7789Bootstrap
-  - id: st7796-boot
-    resource: src/ST7796/Concerns/ST7796Bootstrap.php
-    title: ST7796Bootstrap
+  - id: st7735
+    resource: src/ST7735/ST7735.php
+    title: ST7735
+  - id: st7789
+    resource: src/ST7789/ST7789.php
+    title: ST7789
+  - id: st7796
+    resource: src/ST7796/ST7796.php
+    title: ST7796
   - id: tests
-    resource: tests/
-    title: boot-sequence tests
+    resource: tests/BootTest.php
+    title: boot tests
 ---
+
+Each boot is one transaction, and starts with the transport's `reset()`. The bytes are the vendors' published init sequences.[^tests]
 
 # ST7735
 
-Boot:[^st7735-boot] RST 150 ms ×3; `01` +150 ms; `11` +120 ms; `B1`/`B2` `01 2C 2D`; `B3` `01 2C 2D 01 2C 2D`; `B4 07`; `C0 A2 02 84`; `C1 C5`; `C2 0A 00`; `C3 8A 2A`; `C4 8A EE`; `C5 0E`; `20|21`; `36 C8`; `3A 05`; `E0`/`E1` 16 bytes; `13`; +10 ms; `29`; +100 ms. = Adafruit ST7735R.[^tests]
+Boot:[^st7735] `01` +150 ms; `11` +120 ms; `B1`/`B2` `01 2C 2D`; `B3` `01 2C 2D 01 2C 2D`; `B4 07`; `C0 A2 02 84`; `C1 C5`; `C2 0A 00`; `C3 8A 2A`; `C4 8A EE`; `C5 0E`; `20|21`; `36 C8`; `3A 05`; `E0`/`E1` 16 bytes; `13` +10 ms; `29` +100 ms.
 
-Config: `width` 128, `height` 128, `max_packet_size` 2048, `x_offset`/`y_offset` 0, `invert_display` false, `nfc` `ifc` `pfc`, `inversion_control` 0x07, `power_control_1`..`5`, `v_com_ctrl`, `mad_ctrl` (0xC8), `color_mode` COLOR16 (0x05), `gamma_positive`/`negative`.
+128×128, `ROTATED_180`, `bgr`, not inverted. RAM 132×162.
+
+| Key | Breakout | Command |
+|---|---|---|
+| `frame_rate`, `idle_frame_rate` | `ST7735FrameRate` | `B1`, `B2` |
+| `partial_frame_rate` | `ST7735PartialFrameRate` | `B3` |
+| `inversion_control` | `ST7735InversionControl` | `B4` |
+| `analog_supply`, `gate_supply` | `ST7735AnalogSupply`, `ST7735GateSupply` | `C0`, `C1` |
+| `amplifiers`, `idle_amplifiers`, `partial_amplifiers` | `ST7735Amplifiers` | `C2`, `C3`, `C4` |
+| `v_com` | `ST7735VCOM` | `C5` |
+| `gamma_positive`, `gamma_negative` | `ST7735Gamma` | `E0`, `E1` |
 
 # ST7789
 
-Boot:[^st7789-boot] RST 3 ms ×3; `28`; `11` +120 ms; `36 mad`; `3A 55`; `B2 0C 0C 00 33 33`; `B7 35`; `BB 19`; `C0 2C`; `C2 01 FF`; `C3 12`; `C4 20`; `C6 0F`; `D0 A4 A1`; `E0`/`E1` 14 bytes; `21|20`; `13`; `29`.
+Boot:[^st7789] `28`; `11` +120 ms; `36 00`; `3A 55`; `B2 0C 0C 00 33 33`; `B7 35`; `BB 19`; `C0 2C`; `C2 01 FF`; `C3 12`; `C4 20`; `C6 0F`; `D0 A4 A1`; `E0`/`E1` 14 bytes; `21|20`; `13`; `29`.
 
-Config: `width`/`height` 240, `max_packet_size` 2048, offsets 0, `mad_ctrl` (0x00), `color_mode` COLOR16 (0x55), `porch_ctrl`, `gate_ctrl`, `v_com_ctrl`, `lcm_ctrl`, `vdv_vrh_enable`, `vrh`, `vdv`, `frame_rate_ctrl`, `power_control_1`, gammas, `invert_display` **true** (IPS).
+240×240, `NORMAL`, inverted (IPS). RAM 240×320.
+
+| Key | Breakout | Command |
+|---|---|---|
+| `porches` | `ST7789Porches` | `B2` |
+| `gate_voltages` | `ST7789GateVoltages` | `B7` |
+| `v_com` | `ST7789VCOM` | `BB` |
+| `lcm_control` | `ST7789LCMControl` | `C0` |
+| `gamma_voltage` | `ST7789GammaVoltage` | `C2`, `C3`, `C4` together |
+| `frame_rate` | `ST7789FrameRate` | `C6` |
+| `analog_supply` | `ST7789AnalogSupply` | `D0` |
+| `gamma_positive`, `gamma_negative` | `ST77xxGamma` | `E0`, `E1` |
 
 # ST7796
 
-Boot:[^st7796-boot] RST 10 ms ×3; `28`; `11` +120 ms; `F0 C3`; `F0 96`; `36 28`; `3A 55`; `B4 01`; `B6 80 02 3B`; `E8 40 8A 00 00 29 19 A5 33`; `C1 06`; `C2 A7`; `C5 18`; `E0`/`E1` 14 bytes; `F0 3C`; `F0 69`; `20|21`; `13`; `29`. Extended registers only between the F0 unlock/lock pairs.
+Boot:[^st7796] `28`; `11` +120 ms; `F0 C3`; `F0 96`; `36 28`; `3A 55`; `B4 01`; `B6 80 02 3B`; `E8 40 8A 00 00 29 19 A5 33`; `C1 06`; `C2 A7`; `C5 18`; `E0`/`E1` 14 bytes; `F0 3C`; `F0 69`; `20|21`; `13`; `29`.
 
-Config: `width` 480, `height` 320, `max_packet_size` 4092, offsets 0, `mad_ctrl` (0x28: MV + BGR), `color_mode` COLOR16, `inversion_ctrl`, `display_fn_ctrl`, `output_adjust`, `power_control_2`, `power_control_3`, `v_com_ctrl`, gammas, `invert_display` false.
+480×320, `TRANSPOSED`, `bgr`, not inverted, 4092-byte packets. RAM 320×480. No 12-bit mode: its datasheet lists 16 and 18 bits.
 
-# All three
+The chip takes its own registers only between the `F0` pairs. Each setter goes through `unlocked()`, which joins an unlock already open.
 
-Internal keys: `display_on`, `sleep_mode_on`. Null register args → breakout defaults in config ctor. Width, height, offsets follow later `mad_ctrl` writes ([settings](/settings.md#orientation)).
+| Key | Breakout | Command |
+|---|---|---|
+| `inversion_control` | `ST7796InversionControl` | `B4` |
+| `display_function` | `ST7796DisplayFunction` | `B6` |
+| `output_timing` | `ST7796OutputTiming` | `E8` |
+| `gamma_voltage` | `ST7796GammaVoltage` | `C1` |
+| `driver_currents` | `ST7796DriverCurrents` | `C2` |
+| `v_com` | `ST7796VCOM` | `C5` |
+| `gamma_positive`, `gamma_negative` | `ST77xxGamma` | `E0`, `E1` |
 
 # Related
 
 * [settings](/settings.md) · [overview](/overview.md)
 
-[^st7735-boot]: ST7735Bootstrap
-[^st7789-boot]: ST7789Bootstrap
-[^st7796-boot]: ST7796Bootstrap
-[^tests]: boot-sequence tests
+[^st7735]: ST7735
+[^st7789]: ST7789
+[^st7796]: ST7796
+[^tests]: boot tests

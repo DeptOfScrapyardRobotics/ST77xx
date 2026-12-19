@@ -2,48 +2,24 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7796;
 
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Concerns\ST7796Bootstrap;
+use Closure;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Breakouts\ST77xxGamma;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Enums\ST77xxColorMode;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796DisplayFunction;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796DriverCurrents;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796GammaVoltage;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796InversionControl;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796OutputTiming;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796VCOM;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796CommandSet;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796OpCode;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ConjuresOverSPI;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxOrientation;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxPipes;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Breakouts\ST7796MADControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxFills;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Transports\ST77xxDataTransport;
-use GeneralPurposeIO\IntegratedCircuits\Bootable;
-use Surface\Contracts\NutsAndBolts\BitDepth;
-use Surface\Contracts\NutsAndBolts\Endianness;
-use Surface\NutsAndBolts\FormatSpec;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7796\Enums\ST7796ColorMode;
-use Surface\Contracts\NutsAndBolts\StatesFormat;
-use Surface\Contracts\NutsAndBolts\PixelFormat;
-use Surface\Contracts\NutsAndBolts\ScanDirection;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\DisplayPanel;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\Switchable;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\PipeablePanel;
-use GeneralPurposeIO\Contracts\IntegratedCircuits\TransmitsFromMemory;
-use DeptOfScrapyardRobotics\Displays\ST77xx\Concerns\ST77xxMemoryWrites;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxPanel;
 
-class ST7796 extends Bootable implements DisplayPanel, PipeablePanel, Switchable, StatesFormat, TransmitsFromMemory
+/** A color TFT of up to 320×480 pixels, at 16 or 18 bits a pixel. */
+class ST7796 extends ST77xxPanel
 {
-    use ST7796Bootstrap;
-    use ST77xxFills;
-    use ConjuresOverSPI;
-    use ST77xxOrientation;
-    use ST77xxPipes;
-    use ST77xxMemoryWrites;
-
-    protected FormatSpec $format_spec;
-
-    public function __construct(
-        protected readonly ST77xxDataTransport $transport,
-        protected ST7796Configuration $props,
-        bool $boot_now = false,
-    ) {
-        $this->format_spec = $this->generateFormatSpec();
-
-        parent::__construct($boot_now);
-    }
+    private bool $unlocked = false;
 
     protected static function configurationClass(): string
     {
@@ -55,70 +31,128 @@ class ST7796 extends Bootable implements DisplayPanel, PipeablePanel, Switchable
         return [320, 480];
     }
 
-    protected static function madControlClass(): string
+    /** Both halves carry the depth: bits 6-4 for the RGB interface, bits 2-0 for this one. */
+    protected static function pixelFormatByte(ST77xxColorMode $mode): int
     {
-        return ST7796MADControl::class;
+        return $mode === ST77xxColorMode::COLOR12 ? throw ST77xxException::invalidColorMode(12, 'ST7796') : $mode->value << 4 | $mode->value;
     }
 
-    public function width(): int
+    protected static function settings(): array
     {
-        return $this->props->get('width');
+        return [
+            ...parent::settings(),
+            'inversion_control' => 'setInversionControl',
+            'display_function' => 'setDisplayFunction',
+            'output_timing' => 'setOutputTiming',
+            'gamma_voltage' => 'setGammaVoltage',
+            'driver_currents' => 'setDriverCurrents',
+            'v_com' => 'setVCOM',
+            'gamma_positive' => 'setGammaPositive',
+            'gamma_negative' => 'setGammaNegative',
+        ];
     }
 
-    public function height(): int
+    /**
+     * Everything sent inside $body with the chip's own registers unlocked, as one transaction. The chip ignores them
+     * otherwise, so each setter below goes through here.
+     *
+     * @param  Closure(): void  $body
+     */
+    public function unlocked(Closure $body): void
     {
-        return $this->props->get('height');
+        if ($this->unlocked) {
+            $body();
+
+            return;
+        }
+
+        $this->unlocked = true;
+
+        try {
+            $this->transport()->batch(function () use ($body): void {
+                $this->sendCommand(ST7796OpCode::COMMAND_SET_CONTROL, [ST7796CommandSet::ENABLE_EXTENSION_PART_1->value]);
+                $this->sendCommand(ST7796OpCode::COMMAND_SET_CONTROL, [ST7796CommandSet::ENABLE_EXTENSION_PART_2->value]);
+                $body();
+                $this->sendCommand(ST7796OpCode::COMMAND_SET_CONTROL, [ST7796CommandSet::DISABLE_EXTENSION_PART_1->value]);
+                $this->sendCommand(ST7796OpCode::COMMAND_SET_CONTROL, [ST7796CommandSet::DISABLE_EXTENSION_PART_2->value]);
+            });
+        } finally {
+            $this->unlocked = false;
+        }
     }
 
-    public function transmit(int $origin_x, int $origin_y, array $raw_data, ?int $frame_width = null, ?int $frame_height = null): void
+    public function setInversionControl(ST7796InversionControl $control): void
     {
-        $this->setAddressWindow(
-            $origin_x,
-            $origin_y,
-            $frame_width ?? $this->width(),
-            $frame_height ?? $this->height()
-        );
-
-        $this->transport()->command(ST7796OpCode::WRITE_MEMORY_START->value);
-        $this->transport()->data($raw_data);
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::DISPLAY_INVERSION_CONTROL, [$control->toByte()]));
+        $this->config()->set('inversion_control', $control);
     }
 
-    public function transport(): ST77xxDataTransport
+    public function setDisplayFunction(ST7796DisplayFunction $function): void
     {
-        return $this->transport;
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::DISPLAY_FUNCTION_CONTROL, $function->toBytes()));
+        $this->config()->set('display_function', $function);
     }
 
-    /** Release DC and RST on SPI; the bus connection belongs to its driver and stays open. */
-    public function close(): void
+    public function setOutputTiming(ST7796OutputTiming $timing): void
     {
-        $this->transport->close();
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::DISPLAY_OUTPUT_CTRL_ADJUST, $timing->toBytes()));
+        $this->config()->set('output_timing', $timing);
     }
 
-    public function config(): ST7796Configuration
+    public function setGammaVoltage(ST7796GammaVoltage $voltage): void
     {
-        return $this->props;
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::POWER_CONTROL_2, [$voltage->toByte()]));
+        $this->config()->set('gamma_voltage', $voltage);
     }
 
-    /** How the panel wants its bytes packed, for the addressing mode it is in. Set at boot. */
-    public function formatSpec(): FormatSpec
+    public function setDriverCurrents(ST7796DriverCurrents $currents): void
     {
-        return $this->format_spec;
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::POWER_CONTROL_3, [$currents->toByte()]));
+        $this->config()->set('driver_currents', $currents);
     }
 
-    public function setFormatSpec(FormatSpec $format_spec): void
+    public function setVCOM(ST7796VCOM $v_com): void
     {
-        $this->format_spec = $format_spec;
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::VCOM_CONTROL, [$v_com->toByte()]));
+        $this->config()->set('v_com', $v_com);
     }
 
-    public function generateFormatSpec(): FormatSpec
+    public function setGammaPositive(ST77xxGamma $gamma): void
     {
-        /** @var ST7796ColorMode $color_mode */
-        $color_mode = $this->config()->get('color_mode');
-        return new FormatSpec(
-            PixelFormat::ROW_MAJOR,
-            BitDepth::from($color_mode->bitsPerPixel()),
-            ScanDirection::TOP_TO_BOTTOM,
-            endianness: Endianness::MSB,
-        );
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::GAMMA_CORRECTION_POSITIVE, $gamma->toBytes()));
+        $this->config()->set('gamma_positive', $gamma);
+    }
+
+    public function setGammaNegative(ST77xxGamma $gamma): void
+    {
+        $this->unlocked(fn () => $this->sendCommand(ST7796OpCode::GAMMA_CORRECTION_NEGATIVE, $gamma->toBytes()));
+        $this->config()->set('gamma_negative', $gamma);
+    }
+
+    /** The reset and the whole init sequence as one transaction. */
+    protected function _boot(): void
+    {
+        $config = $this->config();
+
+        $this->transport()->batch(function () use ($config): void {
+            $this->transport()->reset();
+            $this->displayOff();
+            $this->sleepModeOff();
+            $this->unlocked(function () use ($config): void {
+                $this->setMADControl($config->get('mad_ctrl'));
+                $this->setPixelFormat($config->get('color_mode'));
+                $this->setInversionControl($config->get('inversion_control'));
+                $this->setDisplayFunction($config->get('display_function'));
+                $this->setOutputTiming($config->get('output_timing'));
+                $this->setGammaVoltage($config->get('gamma_voltage'));
+                $this->setDriverCurrents($config->get('driver_currents'));
+                $this->setVCOM($config->get('v_com'));
+                $this->setGammaPositive($config->get('gamma_positive'));
+                $this->setGammaNegative($config->get('gamma_negative'));
+            });
+            $this->setDisplayInversion($config->get('invert_display'));
+            $this->setNormalDisplayMode(true);
+            $this->displayOn();
+        });
     }
 }

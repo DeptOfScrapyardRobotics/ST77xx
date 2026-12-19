@@ -15,9 +15,4 @@ enum ST7789GateLowVoltage: int
     case VN10_43 = 0x05;
     case VN11_38 = 0x06;
     case VN12_5 = 0x07;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

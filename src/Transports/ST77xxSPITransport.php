@@ -2,12 +2,16 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\Transports;
 
-use GeneralPurposeIO\Contracts\Digital\DigitalOutTransport;
-use GeneralPurposeIO\Contracts\SPI\SPITransport;
-use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
+use GeneralPurposeIO\Contracts\Core\GPIOLevelException;
+use GeneralPurposeIO\Contracts\Digital\DigitalOutTransport;
+use GeneralPurposeIO\Contracts\NutsAndBolts\Transaction;
+use GeneralPurposeIO\Contracts\NutsAndBolts\TransactionOutcome;
+use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
+use GeneralPurposeIO\Contracts\SPI\SPITransport;
+use GeneralPurposeIO\NutsAndBolts\TransactionRunner;
 
-/** 4-wire SPI: DC low for the command byte, high for its parameters and for pixel data; RST pulses on boot. */
+/** 4-wire SPI: DC low for the command byte, high for its parameters and for pixel bytes; RST pulses on boot. */
 class ST77xxSPITransport extends ST77xxDataTransport
 {
     public function __construct(
@@ -19,71 +23,50 @@ class ST77xxSPITransport extends ST77xxDataTransport
         parent::__construct($max_packet_size);
     }
 
-    public function reset(int $sleep_time): void
-    {
-        $this->rst->high();
-        usleep($sleep_time);
-
-        $this->rst->low();
-        usleep($sleep_time);
-
-        $this->rst->high();
-        usleep($sleep_time);
-    }
-
-    public function beginData(): void
-    {
-        $this->dc->high();
-    }
-
     public function memoryBus(): ?WritesFromMemory
     {
         return $this->transport instanceof WritesFromMemory ? $this->transport : null;
     }
 
-    protected function closeMain(): void
+    public function close(): void
     {
         $this->dc->close();
         $this->rst->close();
     }
 
-    protected function sendData(array|string $data = []): void
+    protected function perform(Transaction $transaction): TransactionOutcome
     {
-        $this->dc->high();
-
-        if (is_string($data)) {
-            foreach (str_split($data, $this->max_packet_size) as $chunk) {
-                $this->checked('data', strlen($chunk), $this->transport->write($chunk));
-            }
-
-            return;
-        }
-
-        foreach (array_chunk($data, $this->max_packet_size) as $chunk) {
-            $this->checked('data', count($chunk), $this->transport->write($chunk));
+        try {
+            return TransactionRunner::run($this->transport, $transaction);
+        } catch (GPIOLevelException $refusal) {
+            throw ST77xxException::busCannotSend($this->transport::class, $refusal);
         }
     }
 
-    /** One packet from memory: DC high, then the span bytes in one write. */
-    protected function sendDataFrom(array $spans): void
+    protected function frameCommand(Transaction $transaction, int $register, string $parameters): void
     {
-        if (! $this->transport instanceof WritesFromMemory) {
-            throw ST77xxException::busCannotSendFromMemory($this->transport::class, WritesFromMemory::class);
-        }
+        $transaction->line($this->dc, false)->write(chr($register));
 
-        $this->dc->high();
-        $this->checked('data', array_sum(array_column($spans, 1)), $this->transport->writeFrom($spans));
+        if ($parameters !== '') {
+            $transaction->line($this->dc, true)->write($parameters);
+        }
     }
 
-    protected function sendCommand(int $register, array $command_data = []): int
+    protected function frameData(Transaction $transaction, array $parts): void
     {
-        $this->dc->low();
-        $results = $this->checked(sprintf('command 0x%02X', $register), 1, $this->transport->write([$register]));
+        $transaction->line($this->dc, true);
 
-        if (count($command_data) > 0) {
-            $this->sendData($command_data);
+        foreach ($parts as $part) {
+            is_string($part) ? $transaction->write($part) : $transaction->writeFrom(...$part);
         }
+    }
 
-        return $results;
+    /** RESX low resets the chip; a chip that was awake takes 120 ms after it before it can be told to wake again. */
+    protected function frameReset(Transaction $transaction): void
+    {
+        $transaction
+            ->line($this->rst, true)->wait(10_000)
+            ->line($this->rst, false)->wait(10_000)
+            ->line($this->rst, true)->wait(120_000);
     }
 }

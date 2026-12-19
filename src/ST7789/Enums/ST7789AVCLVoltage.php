@@ -11,9 +11,4 @@ enum ST7789AVCLVoltage: int
     case VN4_6 = 0x01;
     case VN4_8 = 0x02;
     case VN5_0 = 0x03;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

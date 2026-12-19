@@ -1,10 +1,10 @@
 ---
 type: Runbook
 title: Testing
-description: The suite on fake buses and pins, run in a workbench beside unreleased framework and topside copies; never in the repo root.
-tags: [testing, pest, workbench]
+description: The suite on fake buses and pins, on the published 0.12 components; CI on Ubuntu and macOS.
+tags: [testing, pest, ci]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-12-02T03:12:44Z }
+generated: { by: claude-fable/5.2, at: 2026-12-19T17:30:00Z }
 sources:
   - id: pest
     resource: tests/Pest.php
@@ -18,16 +18,16 @@ sources:
 
 Recording fake buses and pins (`tests/Support`); no hardware. A send from memory is recorded as its `[address, length]` spans: the fakes read no memory, so no address in a test needs memory behind it.
 
-# Workbench
+# Running it
 
-While the `gpio/*` 0.11.1 components and the topside release that carries `StatesFormat` are unreleased, the suite runs in a workbench, never the repo root:
+The `gpio/*` and `venusian-voyager/*` 0.12 components are on Packagist, so the suite needs no path repository:
 
-* Copy the package's working tree (rsync or cp, not `git archive`: `.gitattributes` export-ignores `tests/`, so an archive of the package has no suite) without `vendor/`, `.git` and lock files to `<scratch>/dept-of-scrapyard-robotics/st77xx`, beside `<scratch>/scrapyard-io/framework` and `<scratch>/venusian/topside`, each a `git archive` of a committed tree.
-* In the scratch copy only, add path repositories pinned at 0.11.99:
-  `composer config repositories.gpio '{"type":"path","url":"../../scrapyard-io/framework/src/GeneralPurposeIO/*","options":{"versions":{"gpio/contracts":"0.11.99","gpio/integrated-circuits":"0.11.99","gpio/nuts-and-bolts":"0.11.99","gpio/digital":"0.11.99","gpio/i2c":"0.11.99","gpio/spi":"0.11.99","gpio/pwm":"0.11.99","gpio/uart":"0.11.99"}}}'`,
-  and `venusian-surface/contracts` and `venusian-surface/nuts-and-bolts` the same way from `../../venusian/topside/src/Surface/Contracts` and `../../venusian/topside/src/Surface/NutsAndBolts`.
-* `composer update` (through a PHP 8.4), then `php84 vendor/bin/pest` and `zhp -d pcov.enabled=0 vendor/bin/pest`.
-* After: delete the workbench. The repo keeps no path repository, `vendor/` or lock file.
+* `composer update`, then `vendor/bin/pest`, both with the PHP under test. A release covers PHP 8.4, 8.5 and 8.6, each NTS and ZTS. Composer resolves for the PHP that runs it, so update again when the series changes.
+* Afterwards delete `vendor/` and `composer.lock`: the repo keeps neither. A scratch copy keeps them out of it; make the copy from the working tree (rsync or cp), not `git archive`: `.gitattributes` export-ignores `tests/`, so an archive has no suite.
+
+# CI
+
+`.github/workflows/tests.yml` runs the suite on every push and pull request: Ubuntu 24.04 and macOS 15, PHP 8.4, 8.5 and 8.6, NTS and ZTS. On Ubuntu the PHP comes from packages.sury.org and the thread-safe one from the php-io-extensions apt repository; on macOS from Homebrew and, thread-safe, from shivammathur/php. No extension is installed: the suite needs none.
 
 # Related
 

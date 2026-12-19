@@ -5,7 +5,7 @@ description: circuits.st7735, circuits.st7789 and circuits.st7796 config keys, h
 resource: config/st7789.php
 tags: [config, circuits, publish, provider, conjure]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:30:00Z }
 sources:
   - id: provider
     resource: src/Providers/ST77xxServiceProvider.php
@@ -31,14 +31,11 @@ Same for all three.[^config]
 | `configs.spi.chip_select` | 0 |
 | `configs.spi.mode` | 0 |
 | `configs.spi.speed` | 10 000 000 |
-| `configs.spi.width` / `height` | null → controller default |
-| `configs.spi.mad_ctrl` | `[]` → controller default |
-| `configs.spi.x_offset` / `y_offset` | null → 0 |
-| `configs.spi.invert_display` | null → controller default |
 | `configs.spi.dc` / `rst` | `{driver, device, pin}`, pins 0 / 1 |
+| `configs.*.panel` | the chip's size; its configuration's constructor arguments by name |
 | `configs.*.boot_now` | true (factory default) |
 
-Width, height, offsets and `mad_ctrl` describe one orientation together; see [settings](/settings.md#orientation).
+Width, height, offsets and `orientation` describe one orientation together; see [settings](/settings.md#orientation).
 
 # Related
 

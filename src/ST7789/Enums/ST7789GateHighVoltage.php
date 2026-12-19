@@ -15,9 +15,4 @@ enum ST7789GateHighVoltage: int
     case V14_06 = 0x05;
     case V14_5 = 0x06;
     case V14_97 = 0x07;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

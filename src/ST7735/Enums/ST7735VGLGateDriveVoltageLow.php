@@ -11,9 +11,4 @@ enum ST7735VGLGateDriveVoltageLow: int
     case N10_0 = 0x01;
     case N12_5 = 0x02;
     case N13_0 = 0x03;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

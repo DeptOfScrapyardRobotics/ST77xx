@@ -2,86 +2,82 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7735;
 
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735GammaNegative;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735GammaPositive;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735IdleModeFrameRateControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735MADControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735NormalFrameRateControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PartialModeFrameRateControl;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PowerControl1;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PowerControl2;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PowerControl3;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PowerControl4;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PowerControl5;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735VCOMControl1;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Enums\ST7735ColorMode;
-use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Breakouts\ST77xxMADControl;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Enums\ST77xxColorMode;
+use DeptOfScrapyardRobotics\Displays\ST77xx\Enums\ST77xxOrientation;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735Amplifiers;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735AnalogSupply;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735FrameRate;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735Gamma;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735GateSupply;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735InversionControl;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735PartialFrameRate;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Breakouts\ST7735VCOM;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST7735\Enums\ST7735BoosterClockDivider;
+use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxConfiguration;
 
-class ST7735Configuration
+/** An ST7735's settings. The defaults drive a 128×128 module with a BGR glass. */
+class ST7735Configuration extends ST77xxConfiguration
 {
-    protected bool $display_on = false;
+    protected ST7735Gamma $gamma_positive;
 
-    protected bool $sleep_mode_on = false;
+    protected ST7735Gamma $gamma_negative;
 
+    /**
+     * @param  bool  $bgr  the glass has its blue and red filters swapped
+     * @param  bool  $refresh_bottom_to_top  the order the glass is refreshed in; the picture does not move
+     * @param  bool  $refresh_right_to_left  likewise
+     * @param  ?ST7735Gamma  $gamma_positive  null is the curve this package ships
+     * @param  ?ST7735Gamma  $gamma_negative  null is the curve this package ships
+     */
     public function __construct(
-        protected int $width = 128,
-        protected int $height = 128,
-        protected int $max_packet_size = 2048,
-        protected int $x_offset = 0,
-        protected int $y_offset = 0,
-        protected bool $invert_display = false,
-        protected ?ST7735NormalFrameRateControl $nfc = null,
-        protected ?ST7735IdleModeFrameRateControl $ifc = null,
-        protected ?ST7735PartialModeFrameRateControl $pfc = null,
-        protected ?ST7735PowerControl1 $power_control_1 = null,
-        protected ?ST7735PowerControl2 $power_control_2 = null,
-        protected ?ST7735PowerControl3 $power_control_3 = null,
-        protected ?ST7735PowerControl4 $power_control_4 = null,
-        protected ?ST7735PowerControl5 $power_control_5 = null,
-        protected ?ST7735VCOMControl1 $v_com_ctrl = null,
-        protected ?ST7735MADControl $mad_ctrl = null,
-        protected ?ST7735ColorMode $color_mode = null,
-        protected ?ST7735GammaPositive $gamma_positive = null,
-        protected ?ST7735GammaNegative $gamma_negative = null,
-        protected int $inversion_control = 0x07,
+        int $width = 128,
+        int $height = 128,
+        int $x_offset = 0,
+        int $y_offset = 0,
+        int $max_packet_size = 2048,
+        ST77xxOrientation $orientation = ST77xxOrientation::ROTATED_180,
+        bool $bgr = true,
+        bool $refresh_bottom_to_top = false,
+        bool $refresh_right_to_left = false,
+        ST77xxColorMode $color_mode = ST77xxColorMode::COLOR16,
+        bool $invert_display = false,
+        protected ST7735FrameRate $frame_rate = new ST7735FrameRate,
+        protected ST7735FrameRate $idle_frame_rate = new ST7735FrameRate,
+        protected ST7735PartialFrameRate $partial_frame_rate = new ST7735PartialFrameRate,
+        protected ST7735InversionControl $inversion_control = new ST7735InversionControl,
+        protected ST7735AnalogSupply $analog_supply = new ST7735AnalogSupply,
+        protected ST7735GateSupply $gate_supply = new ST7735GateSupply,
+        protected ST7735Amplifiers $amplifiers = new ST7735Amplifiers,
+        protected ST7735Amplifiers $idle_amplifiers = new ST7735Amplifiers(
+            booster_1: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_2: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_3: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_5: ST7735BoosterClockDivider::BCLK_DIV_2,
+        ),
+        protected ST7735Amplifiers $partial_amplifiers = new ST7735Amplifiers(
+            booster_1: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_2: ST7735BoosterClockDivider::BCLK_DIV_4,
+            booster_3: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_4: ST7735BoosterClockDivider::BCLK_DIV_2,
+            booster_5: ST7735BoosterClockDivider::BCLK_DIV_2,
+        ),
+        protected ST7735VCOM $v_com = new ST7735VCOM,
+        ?ST7735Gamma $gamma_positive = null,
+        ?ST7735Gamma $gamma_negative = null,
     ) {
-        $this->color_mode ??= ST7735ColorMode::COLOR16;
-        $this->nfc ??= ST7735NormalFrameRateControl::fromBytes();
-        $this->ifc ??= ST7735IdleModeFrameRateControl::fromBytes();
-        $this->pfc ??= ST7735PartialModeFrameRateControl::fromBytes();
+        parent::__construct(
+            $width,
+            $height,
+            $x_offset,
+            $y_offset,
+            $max_packet_size,
+            new ST77xxMADControl($orientation, $bgr, $refresh_bottom_to_top, $refresh_right_to_left),
+            $color_mode,
+            $invert_display,
+        );
 
-        $this->power_control_1 ??= new ST7735PowerControl1;
-        $this->power_control_2 ??= new ST7735PowerControl2;
-        $this->power_control_3 ??= new ST7735PowerControl3;
-        $this->power_control_4 ??= new ST7735PowerControl4;
-        $this->power_control_5 ??= new ST7735PowerControl5;
-        $this->v_com_ctrl ??= new ST7735VCOMControl1;
-
-        $this->mad_ctrl ??= new ST7735MADControl;
-
-        $this->gamma_positive ??= new ST7735GammaPositive;
-        $this->gamma_negative ??= new ST7735GammaNegative;
-    }
-
-    public function get(string $var): mixed
-    {
-        if(isset($this->$var))
-        {
-            return $this->$var;
-        }
-
-        throw ST77xxException::invalidProperty($var, static::class);
-    }
-
-    public function set(string $var, mixed $value): void
-    {
-        if(isset($this->$var))
-        {
-            $this->$var = $value;
-
-            return;
-        }
-
-        throw ST77xxException::invalidProperty($var, static::class);
+        $this->gamma_positive = $gamma_positive ?? ST7735Gamma::fromBytes([0x02, 0x1C, 0x07, 0x12, 0x37, 0x32, 0x29, 0x2D, 0x29, 0x25, 0x2B, 0x39, 0x00, 0x01, 0x03, 0x10]);
+        $this->gamma_negative = $gamma_negative ?? ST7735Gamma::fromBytes([0x03, 0x1D, 0x07, 0x06, 0x2E, 0x2C, 0x29, 0x2D, 0x2E, 0x2E, 0x37, 0x3F, 0x00, 0x00, 0x02, 0x10]);
     }
 }

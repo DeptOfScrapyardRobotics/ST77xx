@@ -4,61 +4,32 @@ namespace DeptOfScrapyardRobotics\Displays\ST77xx\ST7789\Breakouts;
 
 use GeneralPurposeIO\IntegratedCircuits\DataRegister;
 
-/**
- * LCMCTRL (0xC0) — LCM control, single parameter byte.
- *
- * Each bit conditionally inverts a corresponding MADCTL behavior:
- *   bit 6 XMY  — inverse the MY (row address order)
- *   bit 5 XBGR — inverse the RGB/BGR order
- *   bit 4 XINV — inverse the display data
- *   bit 3 XMX  — inverse the MX (column address order)
- *   bit 2 XMH  — inverse the horizontal refresh order
- *   bit 1 XMV  — inverse the MV (row/column exchange)
- *   bit 0 XGS  — inverse the gate scan order
- */
+/** LCMCTRL (0xC0): flips set against MADCTL, display inversion and the gate scan, so a module can put its glass right once. */
 readonly class ST7789LCMControl extends DataRegister
 {
+    /** @param  bool  $flip_source_order  takes effect only on the RGB interface without RAM */
     public function __construct(
-        public bool $invert_row_order = false,
-        public bool $invert_bgr_order = true,
-        public bool $invert_display_data = false,
-        public bool $invert_column_order = true,
-        public bool $invert_horizontal_refresh = true,
-        public bool $invert_row_column_exchange = false,
-        public bool $invert_gate_scan = false,
+        public bool $flip_rows = false,
+        public bool $flip_bgr = true,
+        public bool $flip_inversion = false,
+        public bool $flip_columns = true,
+        public bool $flip_source_order = true,
+        public bool $flip_axes = false,
+        public bool $flip_gate_scan = false,
     ) {}
 
     public function toBits(): string
     {
-        $bit7 = '0';
-        $bit6 = $this->invert_row_order ? '1' : '0';
-        $bit5 = $this->invert_bgr_order ? '1' : '0';
-        $bit4 = $this->invert_display_data ? '1' : '0';
-        $bit3 = $this->invert_column_order ? '1' : '0';
-        $bit2 = $this->invert_horizontal_refresh ? '1' : '0';
-        $bit1 = $this->invert_row_column_exchange ? '1' : '0';
-        $bit0 = $this->invert_gate_scan ? '1' : '0';
-
-        return "{$bit7}{$bit6}{$bit5}{$bit4}{$bit3}{$bit2}{$bit1}{$bit0}";
+        return sprintf('0%b%b%b%b%b%b%b', $this->flip_rows, $this->flip_bgr, $this->flip_inversion, $this->flip_columns, $this->flip_source_order, $this->flip_axes, $this->flip_gate_scan);
     }
 
     public static function fromByte(int $byte): static
     {
-        $bits = byte2bits($byte);
-
-        return new static(
-            (bool) $bits[6],
-            (bool) $bits[5],
-            (bool) $bits[4],
-            (bool) $bits[3],
-            (bool) $bits[2],
-            (bool) $bits[1],
-            (bool) $bits[0],
-        );
+        return new static(...array_map(fn (int $bit): bool => ($byte >> $bit & 1) === 1, [6, 5, 4, 3, 2, 1, 0]));
     }
 
     public static function none(): static
     {
-        return new static(false, false, false, false, false, false, false);
+        return static::fromByte(0);
     }
 }

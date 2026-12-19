@@ -12,9 +12,4 @@ enum ST7735InternalVGHVoltage: int
     case V2_2 = 0x01;
     case V2_3 = 0x02;
     case V2_4 = 0x03;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

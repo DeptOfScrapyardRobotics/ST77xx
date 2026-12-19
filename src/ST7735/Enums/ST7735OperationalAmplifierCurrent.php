@@ -13,9 +13,4 @@ enum ST7735OperationalAmplifierCurrent: int
     case MEDIUM = 0x03;
     case MEDIUM_HIGH = 0x04;
     case LARGE = 0x05;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

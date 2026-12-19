@@ -4,8 +4,7 @@
 | Proven against recording fakes: every command and data byte a panel would
 | see, tagged by the DC level it went out under, plus every RST level. Boot
 | sequences are pinned to the datasheet init values. Nothing here touches a
-| bus. The live checks are a 480×320 ST7796 on a Raspberry Pi's SPI and a
-| 240×320 ST7789 on an FT232H's SPI.
+| bus. The live check is a 240×240 ST7789 on a Raspberry Pi's SPI.
 */
 
 use DeptOfScrapyardRobotics\Displays\ST77xx\Tests\Support\ConfigPathVessel;

@@ -1,19 +1,19 @@
 ---
 type: Reference
 title: Panel settings
-description: Property reads and writes on ST77xx panels, the setters behind them, and orientation through MADCTL with size and offsets following.
+description: Properties and the setters behind them, MADCTL, and orientation with size and offsets following.
 tags: [settings, properties, madctl, orientation]
 status: draft
-generated: { by: claude-opus/5.5, at: 2026-10-04T22:30:00Z }
+generated: { by: claude-opus/5.5, at: 2026-12-15T06:30:00Z }
 sources:
-  - id: bootstrap
-    resource: src/ST7789/Concerns/ST7789Bootstrap.php
-    title: __get / __set
+  - id: api
+    resource: src/Concerns/ST77xxAPI.php
+    title: ST77xxAPI
   - id: mad
-    resource: src/ST7789/Breakouts/ST7789MADControl.php
-    title: ST7789MADControl
+    resource: src/Breakouts/ST77xxMADControl.php
+    title: ST77xxMADControl
   - id: orientation
-    resource: src/Concerns/ST77xxOrientation.php
+    resource: src/Enums/ST77xxOrientation.php
     title: ST77xxOrientation
   - id: tests
     resource: tests/OrientationTest.php
@@ -22,34 +22,38 @@ sources:
 
 # Properties
 
-Read: any configuration key (`$panel->width`, `$panel->gamma_positive`, …).[^bootstrap]
+`settings()` maps each key to its setter; `__get` and `__set` read that one map.[^api] A chip adds its registers to it ([controllers](/controllers.md)).
 
-Write (all chips): `display_on` → `setDisplay`; `sleep_mode_on` → `setSleepMode`; `invert_display` → `setDisplayInversion`; `mad_ctrl` → `setMADControl`; `color_mode` → `setPixelFormat`. Plus each chip's register keys → their setters (see [controllers](/controllers.md)). Size, offsets, packet size → `invalidProperty`: size and offsets follow `mad_ctrl`.
+Shared: `display_on` → `setDisplay`; `sleep_mode_on` → `setSleepMode`; `invert_display` → `setDisplayInversion`; `orientation` → `setOrientation`; `mad_ctrl` → `setMADControl`; `color_mode` → `setPixelFormat`. Any other name → `invalidProperty`. Size and offsets: `width()`, `height()`, `config()->get()`.
 
-State lives in configuration; driver never reads controller.
+A setter writes the chip, then the configuration. The driver never reads the controller.
 
 # MADCTL
 
-`{Chip}MADControl(bottom_top_row_addresses, right_left_column_addresses, pixel_direction_vertical, bottom_top_refresh, bgr_order_mode, right_left_refresh)` → bits 7..2 = MY, MX, MV, ML, BGR, MH.[^mad]
+`ST77xxMADControl(orientation, bgr, refresh_bottom_to_top, refresh_right_to_left)` → bits 7–5 MY MX MV, 4 ML, 3 BGR, 2 MH.[^mad] `turnedTo()` changes the orientation and keeps the rest.
 
 # Orientation
 
-Configured `width`, `height`, `x_offset`, `y_offset` and `mad_ctrl` describe one orientation together. A later `mad_ctrl` write moves all four:[^orientation] MX mirrors the column address, MY the row address, then MV exchanges them. Window at RAM column c0 (pw wide), row r0 (ph tall), RAM ram_cols × ram_rows:
+`ST77xxOrientation` is the eight values of MY MX MV.[^orientation]
 
-| | x | width | y | height |
-|---|---|---|---|---|
-| MV off | MX ? ram_cols − pw − c0 : c0 | pw | MY ? ram_rows − ph − r0 : r0 | ph |
-| MV on | MX ? ram_rows − ph − r0 : r0 | ph | MY ? ram_cols − pw − c0 : c0 | pw |
+| Case | MY MX MV |
+|---|---|
+| `NORMAL` | 000 |
+| `TRANSPOSED` | 001 |
+| `MIRRORED_LEFT_RIGHT` | 010 |
+| `ROTATED_90` | 011 |
+| `MIRRORED_TOP_BOTTOM` | 100 |
+| `ROTATED_270` | 101 |
+| `ROTATED_180` | 110 |
+| `TRANSPOSED_180` | 111 |
 
-RAM: ST7735 132×162, ST7789 240×320, ST7796 320×480. Panel filling RAM → offsets stay 0. Checked against Adafruit's 135×240 ST7789 rotations: (52, 40), (40, 52), (53, 40), (40, 53).[^tests]
-
-Quarter turn: toggle MV and MX together. Live: ST7789 240×320 → 320×240 and ST7796 480×320 → 320×480, pattern's top-left marker in the new top-left on both.
+Configured `width`, `height`, `x_offset`, `y_offset` and `orientation` describe one picture together. A later turn moves all four: the glass's window is found in RAM under the old orientation, then addressed under the new one. RAM: ST7735 132×162, ST7789 240×320, ST7796 320×480. MX mirrors RAM columns and MY RAM rows whatever MV does. Checked against Adafruit's 135×240 ST7789 rotations: `ROTATED_180` (52, 40), `ROTATED_270` (40, 53), `NORMAL` (53, 40), `ROTATED_90` (40, 52). A 240×240 glass has an offset, 80, only where MY is set.[^tests]
 
 # Related
 
 * [drawing](/drawing.md) · [controllers](/controllers.md)
 
-[^bootstrap]: __get / __set
-[^mad]: ST7789MADControl
+[^api]: ST77xxAPI
+[^mad]: ST77xxMADControl
 [^orientation]: ST77xxOrientation
 [^tests]: orientation tests

@@ -11,9 +11,4 @@ enum ST7789VDSVoltage: int
     case V2_3 = 0x01;
     case V2_4 = 0x02;
     case V2_51 = 0x03;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

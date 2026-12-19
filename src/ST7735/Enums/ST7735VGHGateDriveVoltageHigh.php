@@ -10,9 +10,4 @@ enum ST7735VGHGateDriveVoltageHigh: int
     case DOUBLE_AVDD_PLUS_VGH25_MINUS_HALF = 0x00;
     case TRIPLE_AVDD_MINUS_HALF = 0x01;
     case TRIPLE_AVDD_PLUS_VGH25_MINUS_HALF = 0x02;
-
-    public function toBits(): array
-    {
-        return byte2bits($this->value);
-    }
 }

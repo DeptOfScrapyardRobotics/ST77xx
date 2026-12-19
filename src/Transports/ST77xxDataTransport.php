@@ -2,30 +2,46 @@
 
 namespace DeptOfScrapyardRobotics\Displays\ST77xx\Transports;
 
+use Closure;
 use DeptOfScrapyardRobotics\Displays\ST77xx\ST77xxException;
 use GeneralPurposeIO\Contracts\IntegratedCircuits\DataCommander;
+use GeneralPurposeIO\Contracts\NutsAndBolts\Transaction;
+use GeneralPurposeIO\Contracts\NutsAndBolts\TransactionOutcome;
 use GeneralPurposeIO\Contracts\NutsAndBolts\WritesFromMemory;
 
 /**
- * Commands and pixel bytes to the panel. Every write is checked: a short or failed write throws instead of being
- * ignored. SPI has no acknowledge, so a missing panel still cannot be detected from the bus.
+ * Commands and pixel bytes to the panel, recorded into a transaction and run on the bus. Each call outside batch() is
+ * a transaction of its own. What the bus refuses throws. SPI has no acknowledge, so a missing panel cannot be
+ * detected from the bus.
  */
 abstract class ST77xxDataTransport implements DataCommander
 {
+    private ?Transaction $transaction = null;
+
+    /** @var array<int, string> what each part of the transaction is, by the position of its first segment */
+    private array $names = [];
+
     public function __construct(
         protected int $max_packet_size
     ) {
         $this->maxPacketSize($max_packet_size);
     }
 
-    abstract protected function closeMain(): void;
-    abstract protected function sendData(array|string $data = []): void;
-    /** @param  list<array{0: int, 1: int}>  $spans  one packet: [address, length] pairs of at most max_packet_size bytes in all */
-    abstract protected function sendDataFrom(array $spans): void;
-    abstract protected function sendCommand(int $register, array $command_data = []): int;
+    /** @throws ST77xxException when the transaction cannot be performed at all */
+    abstract protected function perform(Transaction $transaction): TransactionOutcome;
 
-    /** Raise the data line: what follows is data, as pixel bytes after a memory write command. */
-    abstract public function beginData(): void;
+    abstract protected function frameCommand(Transaction $transaction, int $register, string $parameters): void;
+
+    /**
+     * One packet of pixel bytes, framed for this bus.
+     *
+     * @param  list<string|array{0: int, 1: int}>  $parts  bytes, or [address, length]; none only raises the data line
+     */
+    abstract protected function frameData(Transaction $transaction, array $parts): void;
+
+    abstract protected function frameReset(Transaction $transaction): void;
+
+    abstract public function close(): void;
 
     /** The bus pixel bytes can go out on straight from memory; null when this transport has none. */
     public function memoryBus(): ?WritesFromMemory
@@ -33,41 +49,63 @@ abstract class ST77xxDataTransport implements DataCommander
         return null;
     }
 
+    /**
+     * Everything sent inside $body as one transaction, run when $body returns. Nothing is sent when $body throws. A
+     * batch inside a batch joins it.
+     *
+     * @param  Closure(): void  $body
+     *
+     * @throws ST77xxException when the bus refuses a part of it, or cannot perform one
+     */
+    public function batch(Closure $body): void
+    {
+        if (! is_null($this->transaction)) {
+            $body();
+
+            return;
+        }
+
+        $transaction = $this->transaction = new Transaction;
+
+        try {
+            $body();
+            $names = $this->names;
+        } finally {
+            $this->transaction = null;
+            $this->names = [];
+        }
+
+        $this->run($transaction, $names);
+    }
+
+    /** @return int the bytes recorded or sent: the command and its parameters */
     public function command(int $register, array $command_data = []): int
     {
-        return $this->sendCommand($register, $command_data);
+        $parameters = pack('C*', ...$command_data);
+        $this->record(sprintf('command 0x%02X', $register), fn (Transaction $transaction) => $this->frameCommand($transaction, $register, $parameters));
+
+        return 1 + strlen($parameters);
     }
 
     public function data(array|string $data = []): void
     {
-        $this->sendData($data);
-    }
+        $bytes = is_array($data) ? pack('C*', ...$data) : $data;
 
-    /**
-     * Pixel bytes read at [address, length] spans, in order, sent as data in
-     * packets of at most max_packet_size bytes, as data() sends a list. The
-     * spans are cut at packet boundaries by address; no byte passes through
-     * PHP. The memory must stay valid until this returns.
-     *
-     * @param  list<array{0: int, 1: int}>  $spans
-     *
-     * @throws ST77xxException when the bus cannot send from memory, or wrote fewer bytes than asked
-     */
-    public function dataFrom(array $spans): void
-    {
-        foreach ($this->packets($spans) as $packet) {
-            $this->sendDataFrom($packet);
+        if ($bytes !== '') {
+            $this->packets(array_map(fn (string $packet): array => [$packet], str_split($bytes, $this->max_packet_size)));
         }
     }
 
     /**
-     * The spans regrouped into packets of at most max_packet_size bytes each,
-     * a span that crosses a boundary cut in two at that address.
+     * Pixel bytes at [address, length] spans, in order, in packets of at most max_packet_size bytes. Spans are cut at
+     * packet boundaries by address, and no byte passes through PHP. The memory must stay valid until the transaction
+     * has run.
      *
      * @param  list<array{0: int, 1: int}>  $spans
-     * @return list<list<array{0: int, 1: int}>>
+     *
+     * @throws ST77xxException when the bus cannot send from memory, or refused a packet
      */
-    protected function packets(array $spans): array
+    public function dataFrom(array $spans): void
     {
         $packets = [];
         $packet = [];
@@ -89,14 +127,27 @@ abstract class ST77xxDataTransport implements DataCommander
             }
         }
 
-        if ($packet !== []) {
-            $packets[] = $packet;
-        }
-
-        return $packets;
+        $this->packets($packet === [] ? $packets : [...$packets, $packet]);
     }
 
-    /** Bytes per data write; SPI adapters split a longer write into the bus's own message size. */
+    /** Raise the data line: what follows on memoryBus() is pixel bytes. */
+    public function beginData(): void
+    {
+        $this->record('data', fn (Transaction $transaction) => $this->frameData($transaction, []));
+    }
+
+    /** A pause between what came before it and what comes after. */
+    public function pause(int $microseconds): void
+    {
+        $this->record('pause', fn (Transaction $transaction) => $transaction->wait($microseconds));
+    }
+
+    public function reset(): void
+    {
+        $this->record('reset', $this->frameReset(...));
+    }
+
+    /** Bytes per data packet; SPI adapters split a longer write into the bus's own message size. */
     public function maxPacketSize(int $size): static
     {
         if ($size < 1) {
@@ -108,20 +159,38 @@ abstract class ST77xxDataTransport implements DataCommander
         return $this;
     }
 
-    public function reset(int $sleep_time): void {}
-
-    public function close(): void
+    /** @param  list<non-empty-list<string|array{0: int, 1: int}>>  $packets */
+    private function packets(array $packets): void
     {
-        $this->closeMain();
+        $this->batch(function () use ($packets): void {
+            foreach ($packets as $packet) {
+                $this->record('data', fn (Transaction $transaction) => $this->frameData($transaction, $packet));
+            }
+        });
     }
 
-    /** @throws ST77xxException when the bus wrote fewer bytes than asked */
-    protected function checked(string $what, int $expected, int $written): int
+    /** @param  Closure(Transaction): mixed  $frame */
+    private function record(string $name, Closure $frame): void
     {
-        if ($written !== $expected) {
-            throw ST77xxException::spiWriteFailed($what, $expected, $written);
+        $this->batch(function () use ($name, $frame): void {
+            $this->names[count($this->transaction->segments())] = $name;
+            $frame($this->transaction);
+        });
+    }
+
+    /** @param  array<int, string>  $names */
+    private function run(Transaction $transaction, array $names): void
+    {
+        if ($transaction->isEmpty()) {
+            return;
         }
 
-        return $written;
+        $outcome = $this->perform($transaction);
+
+        if (! $outcome->completed) {
+            $before = array_filter($names, fn (int $at): bool => $at <= $outcome->failed_at, ARRAY_FILTER_USE_KEY);
+
+            throw ST77xxException::writeFailed($before[array_key_last($before)]);
+        }
     }
 }
